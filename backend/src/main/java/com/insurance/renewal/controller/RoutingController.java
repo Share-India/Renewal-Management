@@ -84,8 +84,6 @@ public class RoutingController {
                 if (srcTeam == null || srcTeam.trim().isEmpty() || "null".equalsIgnoreCase(srcTeam)) {
                     if (prevTargetTeam != null && !"RENEWER".equalsIgnoreCase(prevTargetTeam)) {
                         srcTeam = prevTargetTeam;
-                    } else if (policy.getLastRoutedFrom() != null && !"RENEWER".equalsIgnoreCase(policy.getLastRoutedFrom())) {
-                        srcTeam = policy.getLastRoutedFrom();
                     } else if (auth != null && auth.isAuthenticated()) {
                         try {
                             Optional<User> callerOpt = userRepository.findByUsername(auth.getName());
@@ -99,13 +97,19 @@ public class RoutingController {
                     }
                 }
 
-                if (srcTeam != null && !srcTeam.trim().isEmpty() && !"null".equalsIgnoreCase(srcTeam)) {
-                    policy.setLastRoutedFrom(srcTeam.toUpperCase());
-
-
-
-
-
+                if ("RENEWER".equalsIgnoreCase(team)) {
+                    if (srcTeam != null && !srcTeam.trim().isEmpty() && !"null".equalsIgnoreCase(srcTeam)) {
+                        policy.setLastRoutedFrom(srcTeam.toUpperCase());
+                    }
+                } else {
+                    // Routing TO an external team (CLAIMS, SALES, UNDERWRITING)
+                    // If cross-team transfer (e.g. CLAIMS -> UNDERWRITING), record srcTeam
+                    if (srcTeam != null && !srcTeam.trim().isEmpty() && !"null".equalsIgnoreCase(srcTeam) && !"RENEWER".equalsIgnoreCase(srcTeam)) {
+                        policy.setLastRoutedFrom(srcTeam.toUpperCase());
+                    } else {
+                        // Routed by Renewer to a team -> clear lastRoutedFrom so it is not treated as returned
+                        policy.setLastRoutedFrom(null);
+                    }
                 }
                 actionLog = "Routed to " + team;
 
@@ -638,6 +642,19 @@ public class RoutingController {
                 if (targetTeam != null && !targetTeam.trim().isEmpty() && !"null".equalsIgnoreCase(targetTeam)) {
                     policy.setTargetTeam(targetTeam.toUpperCase());
                     policy.setRoutedAt(today);
+                    if ("RENEWER".equalsIgnoreCase(targetTeam)) {
+                        String srcTeam = (String) payload.get("sourceTeam");
+                        if (srcTeam != null && !srcTeam.trim().isEmpty() && !"null".equalsIgnoreCase(srcTeam)) {
+                            policy.setLastRoutedFrom(srcTeam.toUpperCase());
+                        }
+                    } else {
+                        String srcTeam = (String) payload.get("sourceTeam");
+                        if (srcTeam != null && !srcTeam.trim().isEmpty() && !"null".equalsIgnoreCase(srcTeam) && !"RENEWER".equalsIgnoreCase(srcTeam)) {
+                            policy.setLastRoutedFrom(srcTeam.toUpperCase());
+                        } else {
+                            policy.setLastRoutedFrom(null);
+                        }
+                    }
                 }
 
                 if (isUnassign) {

@@ -91,6 +91,9 @@ public interface PolicyRepository extends JpaRepository<Policy, Long> {
         @Query("SELECT p FROM Policy p WHERE p.targetTeam = 'RENEWER' AND p.lastRoutedFrom = :team AND p.routedAt >= :startDate AND p.routedAt <= :endDate")
         List<Policy> findReturnedToRenewerPolicies(@Param("team") String team, @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
 
+        @Query("SELECT p FROM Policy p LEFT JOIN FETCH p.reminder r JOIN FETCH p.customer c WHERE (p.targetTeam = 'RENEWER' OR p.targetTeam IS NULL) AND UPPER(p.lastRoutedFrom) = UPPER(:team) AND (:branch IS NULL OR :branch = '' OR p.branch = :branch) ORDER BY p.routedAt DESC, p.id DESC")
+        List<Policy> findAllReturnedToRenewerPolicies(@Param("team") String team, @Param("branch") String branch);
+
         @Query("SELECT p FROM Policy p WHERE p.id NOT IN (SELECT r.policy.id FROM Reminder r)")
         List<Policy> findPoliciesWithoutReminders();
 

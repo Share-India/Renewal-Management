@@ -811,8 +811,13 @@ public class RenewalService {
 
         List<Policy> policies;
         if (isReturnsView) {
-            policies = policyRepository.findPoliciesByRoutedAt(targetDate);
+            if (days == 600) {
+                policies = policyRepository.findAllReturnedToRenewerPolicies(sourceTeam.toUpperCase(), effectiveBranch);
+            } else {
+                policies = policyRepository.findPoliciesByRoutedAt(targetDate);
+            }
             policies = policies.stream()
+                .filter(p -> ("RENEWER".equalsIgnoreCase(p.getTargetTeam()) || p.getTargetTeam() == null))
                 .filter(p -> sourceTeam.equalsIgnoreCase(p.getLastRoutedFrom()))
                 .filter(p -> !"PENDING_ISSUANCE".equalsIgnoreCase(p.getStatus()))
                 .filter(p -> {
@@ -828,7 +833,7 @@ public class RenewalService {
                     return true;
                 })
                 .collect(java.util.stream.Collectors.toList());
-            if (effectiveBranch != null) {
+            if (effectiveBranch != null && !effectiveBranch.trim().isEmpty() && !"null".equalsIgnoreCase(effectiveBranch)) {
                 policies = policies.stream().filter(p -> effectiveBranch.equalsIgnoreCase(p.getBranch())).collect(java.util.stream.Collectors.toList());
             }
             return applyReturnsRenewerFilters(policies);
@@ -885,6 +890,23 @@ public class RenewalService {
     }
 
     public List<Policy> getFollowUpsForTimeline(int days, String branch, String sourceTeam) {
+        if (days == 600 && sourceTeam != null && !sourceTeam.trim().isEmpty() && !"null".equals(sourceTeam)) {
+            LocalDate today = LocalDate.now();
+            List<Reminder> reminders = applyRenewerFiltersToReminders(
+                    reminderRepository.findPendingFollowUpsUpTo(today.plusDays(60).atTime(23, 59, 59), branch));
+            List<Policy> policies = reminders.stream()
+                    .filter(reminder -> reminder.getPolicy() != null)
+                    .map(reminder -> {
+                        Policy policy = reminder.getPolicy();
+                        policy.setReminder(reminder);
+                        return policy;
+                    })
+                    .filter(p -> ("RENEWER".equalsIgnoreCase(p.getTargetTeam()) || p.getTargetTeam() == null))
+                    .filter(p -> sourceTeam.equalsIgnoreCase(p.getLastRoutedFrom()))
+                    .collect(java.util.stream.Collectors.toList());
+            return applyReturnsRenewerFilters(policies);
+        }
+
         LocalDate targetDate = LocalDate.now().plusDays(days);
         List<Reminder> reminders = applyRenewerFiltersToReminders(
                 reminderRepository.findByFollowUpDateBetweenWithValidPolicy(targetDate.atStartOfDay(), targetDate.atTime(23, 59, 59), branch));
@@ -899,7 +921,10 @@ public class RenewalService {
                 .collect(java.util.stream.Collectors.toList());
 
         if (sourceTeam != null && !sourceTeam.trim().isEmpty() && !sourceTeam.equals("null")) {
-            policies = policies.stream().filter(p -> sourceTeam.equalsIgnoreCase(p.getLastRoutedFrom())).collect(java.util.stream.Collectors.toList());
+            policies = policies.stream()
+                .filter(p -> ("RENEWER".equalsIgnoreCase(p.getTargetTeam()) || p.getTargetTeam() == null))
+                .filter(p -> sourceTeam.equalsIgnoreCase(p.getLastRoutedFrom()))
+                .collect(java.util.stream.Collectors.toList());
             return applyReturnsRenewerFilters(policies);
         }
 
@@ -1027,6 +1052,7 @@ public class RenewalService {
 
             if (isReturnsView) {
                 filteredTeamPolicies = allRoutedPolicies.stream()
+                        .filter(p -> ("RENEWER".equalsIgnoreCase(p.getTargetTeam()) || p.getTargetTeam() == null))
                         .filter(p -> sourceTeam.equalsIgnoreCase(p.getLastRoutedFrom()))
                         .filter(p -> !"PENDING_ISSUANCE".equalsIgnoreCase(p.getStatus()))
                         .filter(p -> {
@@ -1040,21 +1066,50 @@ public class RenewalService {
                             return true;
                         })
                         .collect(java.util.stream.Collectors.toList());
-                if (effectiveBranch != null) {
+                if (effectiveBranch != null && !effectiveBranch.trim().isEmpty() && !"null".equalsIgnoreCase(effectiveBranch)) {
                     filteredTeamPolicies = filteredTeamPolicies.stream().filter(p -> effectiveBranch.equalsIgnoreCase(p.getBranch())).collect(java.util.stream.Collectors.toList());
                 }
                 filteredTeamPolicies = applyReturnsRenewerFilters(filteredTeamPolicies);
+
+                for (Integer offset : specificDays) {
+                    LocalDate targetDate = today.plusDays(offset);
+                    long count = filteredTeamPolicies.stream()
+                            .filter(p -> targetDate.equals(p.getRoutedAt()))
+                            .count();
+                    counts.put(offset, count);
+                }
+
+                // ALSO calculate total returned policies count for 600 ("All Returned Tasks")
+                List<Policy> allReturned = policyRepository.findAllReturnedToRenewerPolicies(sourceTeam.toUpperCase(), effectiveBranch);
+                allReturned = allReturned.stream()
+                        .filter(p -> ("RENEWER".equalsIgnoreCase(p.getTargetTeam()) || p.getTargetTeam() == null))
+                        .filter(p -> sourceTeam.equalsIgnoreCase(p.getLastRoutedFrom()))
+                        .filter(p -> !"PENDING_ISSUANCE".equalsIgnoreCase(p.getStatus()))
+                        .filter(p -> {
+                            if (p.getReminder() != null) {
+                                String outcome = p.getReminder().getLastCallOutcome();
+                                if (outcome != null) {
+                                    outcome = outcome.toLowerCase();
+                                    if (outcome.equals("pending issuance") || outcome.equals("renewed") || outcome.equals("externally renewed")) return false;
+                                }
+                            }
+                            return true;
+                        })
+                        .collect(java.util.stream.Collectors.toList());
+                if (effectiveBranch != null && !effectiveBranch.trim().isEmpty() && !"null".equalsIgnoreCase(effectiveBranch)) {
+                    allReturned = allReturned.stream().filter(p -> effectiveBranch.equalsIgnoreCase(p.getBranch())).collect(java.util.stream.Collectors.toList());
+                }
+                allReturned = applyReturnsRenewerFilters(allReturned);
+                counts.put(600, (long) allReturned.size());
             } else {
                 filteredTeamPolicies = applyRenewerFilters(allRoutedPolicies);
-            }
-
-
-            for (Integer offset : specificDays) {
-                LocalDate targetDate = today.plusDays(offset);
-                long count = filteredTeamPolicies.stream()
-                        .filter(p -> targetDate.equals(p.getRoutedAt()))
-                        .count();
-                counts.put(offset, count);
+                for (Integer offset : specificDays) {
+                    LocalDate targetDate = today.plusDays(offset);
+                    long count = filteredTeamPolicies.stream()
+                            .filter(p -> targetDate.equals(p.getRoutedAt()))
+                            .count();
+                    counts.put(offset, count);
+                }
             }
         } else {
             for (Integer offset : specificDays) {
@@ -2497,7 +2552,10 @@ public class RenewalService {
                 return true;
             }).collect(java.util.stream.Collectors.toList());
             if (isReturnsView) {
-                routedPolicies = routedPolicies.stream().filter(p -> sourceTeam.equalsIgnoreCase(p.getLastRoutedFrom())).collect(java.util.stream.Collectors.toList());
+                routedPolicies = routedPolicies.stream()
+                        .filter(p -> ("RENEWER".equalsIgnoreCase(p.getTargetTeam()) || p.getTargetTeam() == null))
+                        .filter(p -> sourceTeam.equalsIgnoreCase(p.getLastRoutedFrom()))
+                        .collect(java.util.stream.Collectors.toList());
             }
             expiring = routedPolicies;
         } else {
@@ -2509,7 +2567,11 @@ public class RenewalService {
         List<Reminder> reminders = reminderRepository.findPendingFollowUpsUpTo(endOfToday, branch);
         
         if (isReturnsView) {
-            reminders = reminders.stream().filter(r -> r.getPolicy() != null && sourceTeam.equalsIgnoreCase(r.getPolicy().getLastRoutedFrom())).collect(java.util.stream.Collectors.toList());
+            reminders = reminders.stream()
+                    .filter(r -> r.getPolicy() != null 
+                            && ("RENEWER".equalsIgnoreCase(r.getPolicy().getTargetTeam()) || r.getPolicy().getTargetTeam() == null) 
+                            && sourceTeam.equalsIgnoreCase(r.getPolicy().getLastRoutedFrom()))
+                    .collect(java.util.stream.Collectors.toList());
         }
 
         java.util.Set<Long> processedPolicyIds = new java.util.HashSet<>();

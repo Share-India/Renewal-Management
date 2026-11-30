@@ -110,7 +110,7 @@
                         </div>
 
                         <!-- Returned Status Badge (When returned back to renewer) -->
-                        <div *ngIf="policy.lastRoutedFrom && policy.targetTeam === 'RENEWER'" class="mt-1 d-flex flex-wrap gap-1 align-items-center">
+                        <div *ngIf="policy.lastRoutedFrom && (!policy.targetTeam || policy.targetTeam === 'RENEWER')" class="mt-1 d-flex flex-wrap gap-1 align-items-center">
                             <span class="badge bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center">
                                 <i class="bi bi-arrow-return-left me-1"></i>Returned: {{ getTeamDisplayName(policy.lastRoutedFrom) }}
                             </span>

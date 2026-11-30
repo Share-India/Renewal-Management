@@ -1889,7 +1889,7 @@ export class RenewalComponent implements OnInit {
         this.selectedDate = '';
         this.refreshTimelineCounts();
         if (team && team.trim() !== '') {
-          this.onDaySelected(0);
+          this.onDaySelected(600);
         } else {
           this.openTodaysWork();
         }
@@ -1971,6 +1971,34 @@ export class RenewalComponent implements OnInit {
     }
 
     if (day === 600) {
+      if (this.selectedSourceTeam && this.selectedSourceTeam.trim() !== '' && this.selectedSourceTeam !== 'null') {
+        forkJoin({
+          policies: this.apiService.getPoliciesForTimeline(600, this.selectedBranch, this.selectedSourceTeam),
+          followUps: this.apiService.getFollowUpsForTimeline(600, this.selectedBranch, this.selectedSourceTeam)
+        }).subscribe({
+          next: (data) => {
+            this.basePolicies = data.policies || [];
+            this.baseFollowUps = data.followUps || [];
+
+            // Extract available types for dropdown
+            const typesSet = new Set<string>();
+            [...this.basePolicies, ...this.baseFollowUps].forEach(p => {
+              if (p.type) typesSet.add(p.type);
+            });
+            this.availablePolicyTypes = Array.from(typesSet).sort();
+
+            this.updateAvailableRmNames();
+            this.applyFilters();
+            this.loading = false;
+          },
+          error: (err) => {
+            console.error(err);
+            this.loading = false;
+          }
+        });
+        return;
+      }
+
       this.apiService.getRecordsForNext60Days().subscribe({
         next: (data) => {
           this.basePolicies = data.expiringPolicies || [];
@@ -2546,7 +2574,11 @@ export class RenewalComponent implements OnInit {
     const isReturnsView = this.selectedSourceTeam != null && this.selectedSourceTeam.trim() !== '' && this.selectedSourceTeam !== 'null';
 
     if (this.selectedDay === 600) {
-        return (isTeam || isReturnsView) ? 'All Tasks' : 'All Policies in Next 60 Days';
+        if (isReturnsView) {
+            let teamName = this.selectedSourceTeam.charAt(0).toUpperCase() + this.selectedSourceTeam.slice(1).toLowerCase();
+            return `All Policies Returned by ${teamName} Team`;
+        }
+        return isTeam ? 'All Tasks' : 'All Policies in Next 60 Days';
     }
 
     if (this.selectedDate && (this.selectedDay === 'custom-date' || typeof this.selectedDay !== 'number')) {

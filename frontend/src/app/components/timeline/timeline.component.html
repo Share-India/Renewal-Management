@@ -1,7 +1,7 @@
 <div class="timeline-container relative" style="position: relative;" [class.admin-mode]="adminMode" [class.team-timeline]="isTeamTimeline">
   <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <h3 class="mb-0 text-dark fw-semibold" style="font-size: 1.5rem;">
-      {{ isTeamTimeline ? 'Pending Tasks Timeline' : 'Renewal Timeline' }}
+      {{ isTeamTimeline ? (selectedSourceTeam ? (selectedSourceTeam | titlecase) + ' Updates Timeline' : 'Pending Tasks Timeline') : 'Renewal Timeline' }}
     </h3>
     <div class="d-flex align-items-center flex-wrap gap-2">
       <!-- Calendar / Date Filter Button (ONLY for Claims, Sales, Underwriting team managers) -->
@@ -35,7 +35,8 @@
               (click)="select60Days()"
               [class.active]="selectedDay === 600">
         <i class="bi bi-calendar-range"></i>
-        <span>60 Days View</span>
+        <span>{{ isTeamTimeline ? (selectedSourceTeam ? 'All Returned Tasks' : 'All Tasks') : '60 Days View' }}</span>
+        <span *ngIf="counts[600] !== undefined" class="badge bg-primary text-white ms-1">{{ counts[600] }}</span>
       </button>
     </div>
   </div>
@@ -45,7 +46,7 @@
       <div class="timeline-item" [class.active]="selectedDay === day" [class.today-item]="day === 0 && !isTeamTimeline" (click)="selectDay(day)">
         <span *ngIf="counts[day] !== undefined" class="timeline-badge" [class.today-badge]="day === 0 && !isTeamTimeline">{{ counts[day] }}</span>
         <span class="day-number">{{ day === 0 ? 'Today' : (day < 0 ? (0 - day) : day) }}</span>
-        <span class="day-label" *ngIf="day !== 0">{{ isTeamTimeline ? 'DAYS PENDING' : 'DAYS LEFT' }}</span>
+        <span class="day-label" *ngIf="day !== 0">{{ isTeamTimeline ? (selectedSourceTeam ? 'DAYS AGO' : 'DAYS PENDING') : 'DAYS LEFT' }}</span>
       </div>
     </ng-container>
   </div>
