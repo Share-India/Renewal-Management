@@ -178,6 +178,66 @@ public class InsuranceRenewalApplication {
 						} catch (Exception ignored) {}
 					}
 				}
+				// 7. Ensure policy_documents table and all columns exist on AWS/production
+				try {
+					logger.info("Checking and updating database schema for policy_documents table...");
+					jdbcTemplate.execute(
+						"CREATE TABLE IF NOT EXISTS policy_documents (" +
+						"    id BIGINT AUTO_INCREMENT PRIMARY KEY," +
+						"    document_type VARCHAR(255) NOT NULL," +
+						"    file_name VARCHAR(255) NULL," +
+						"    file_path VARCHAR(255) NOT NULL," +
+						"    original_filename VARCHAR(255) NOT NULL," +
+						"    upload_date DATETIME(6) NULL," +
+						"    uploaded_by_role VARCHAR(255) NULL," +
+						"    uploaded_by_username VARCHAR(255) NULL," +
+						"    uploaded_by_team VARCHAR(255) NULL," +
+						"    policy_id BIGINT NOT NULL," +
+						"    INDEX idx_doc_policy_id (policy_id)" +
+						") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+					);
+
+					String[] docCols = {
+						"upload_date DATETIME(6)",
+						"uploaded_by_role VARCHAR(255)",
+						"uploaded_by_username VARCHAR(255)",
+						"uploaded_by_team VARCHAR(255)",
+						"file_name VARCHAR(255)"
+					};
+					for (String colDef : docCols) {
+						String colName = colDef.split(" ")[0];
+						try {
+							jdbcTemplate.execute("ALTER TABLE policy_documents ADD COLUMN IF NOT EXISTS " + colDef);
+						} catch (Exception ex) {
+							try {
+								Integer count = jdbcTemplate.queryForObject(
+									"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'policy_documents' AND COLUMN_NAME = '" + colName + "'",
+									Integer.class
+								);
+								if (count == null || count == 0) {
+									jdbcTemplate.execute("ALTER TABLE policy_documents ADD COLUMN " + colDef);
+								}
+							} catch (Exception ignored) {}
+						}
+					}
+
+					// Auto-fill any NULL upload_date
+					try {
+						jdbcTemplate.execute("UPDATE policy_documents SET upload_date = NOW() WHERE upload_date IS NULL");
+					} catch (Exception ignored) {}
+
+					// Backfill any missing uploaded_by_team from document_type
+					try {
+						jdbcTemplate.execute("UPDATE policy_documents SET uploaded_by_team = 'CLAIMS' WHERE (uploaded_by_team IS NULL OR uploaded_by_team = '') AND (document_type LIKE '%claims%' OR document_type LIKE '%CLAIMS%')");
+						jdbcTemplate.execute("UPDATE policy_documents SET uploaded_by_team = 'SALES' WHERE (uploaded_by_team IS NULL OR uploaded_by_team = '') AND (document_type LIKE '%sales%' OR document_type LIKE '%SALES%')");
+						jdbcTemplate.execute("UPDATE policy_documents SET uploaded_by_team = 'UNDERWRITING' WHERE (uploaded_by_team IS NULL OR uploaded_by_team = '') AND (document_type LIKE '%underwriting%' OR document_type LIKE '%UNDERWRITING%')");
+						jdbcTemplate.execute("UPDATE policy_documents SET uploaded_by_team = 'RENEWER' WHERE (uploaded_by_team IS NULL OR uploaded_by_team = '') AND (document_type LIKE '%renewer%' OR document_type LIKE '%RENEWER%')");
+					} catch (Exception ignored) {}
+
+					logger.info("Successfully checked and updated policy_documents schema.");
+				} catch (Exception ex) {
+					logger.warn("Could not check/update policy_documents table: {}", ex.getMessage());
+				}
 			} catch (Exception e) {
 				logger.error("Error during customer_code schema update/migration: {}", e.getMessage(), e);
 			}

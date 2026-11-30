@@ -47,9 +47,18 @@ public class FileStorageService {
         // Priority 2: Docker volume mount check (/app exists and is writable)
         try {
             if (Files.exists(Paths.get("/app"))) {
-                Path dockerUploadDir = Paths.get("/app/backend/src/main/resources/uploads");
-                Files.createDirectories(dockerUploadDir);
-                return dockerUploadDir.toAbsolutePath().normalize();
+                Path[] dockerDirs = new Path[] {
+                    Paths.get("/app/uploads"),
+                    Paths.get("/app/backend/src/main/resources/uploads")
+                };
+                for (Path dir : dockerDirs) {
+                    try {
+                        Files.createDirectories(dir);
+                        if (Files.isWritable(dir)) {
+                            return dir.toAbsolutePath().normalize();
+                        }
+                    } catch (Exception ignored) {}
+                }
             }
         } catch (Exception ignored) {}
 
