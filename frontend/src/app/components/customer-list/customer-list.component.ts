@@ -775,14 +775,22 @@ export class CustomerListComponent implements OnChanges {
         );
     }
 
-    canDeleteDocument(doc: any, team: string): boolean {
-        const currentUser = this.authService.getCurrentUser()?.username;
+    canDeleteDocument(doc: any, team?: string): boolean {
+        if (!doc) return false;
         if (this.authService.hasRole('ADMIN')) return true;
-        if (team === 'CLAIMS' && this.isClaimsManager) return true;
-        if (team === 'UNDERWRITING' && this.isUnderwritingManager) return true;
-        if (team === 'SALES' && this.isSalesManager) return true;
-        if (team === 'RENEWER' && this.isRenewer) return true;
-        return !!currentUser && doc.uploadedByUsername === currentUser;
+
+        const currentUser = this.authService.getCurrentUser()?.username;
+        if (currentUser && doc.uploadedByUsername && 
+            doc.uploadedByUsername.trim().toLowerCase() === currentUser.trim().toLowerCase()) {
+            return true;
+        }
+
+        const docTeam = ((doc.uploadedByTeam || '') || (doc.documentType ? doc.documentType.split('_')[0] : '') || (team || '')).toUpperCase();
+        if (docTeam.includes('CLAIMS') && this.isClaimsManager) return true;
+        if (docTeam.includes('UNDERWRITING') && this.isUnderwritingManager) return true;
+        if (docTeam.includes('SALES') && this.isSalesManager) return true;
+
+        return false;
     }
 
     get canViewSensitiveInfo(): boolean {
@@ -1311,7 +1319,25 @@ Renewal Due Date : ${endDate}`;
         if (!this.selectedPolicyDetails || !this.selectedPolicyDetails.teamDocuments) {
             return [];
         }
-        return this.selectedPolicyDetails.teamDocuments.filter((doc: any) => (doc.uploadedByTeam || '').toUpperCase() === (team || '').toUpperCase());
+        const target = (team || '').toUpperCase();
+        return this.selectedPolicyDetails.teamDocuments.filter((doc: any) => {
+            const docTeam = (doc.uploadedByTeam || '').toUpperCase();
+            const docType = (doc.documentType || '').toUpperCase();
+            return docTeam === target || docType.startsWith(target) || (target === 'CLAIMS' && docType.includes('CLAIMS'));
+        });
+    }
+
+    getOtherTeamDocuments(): any[] {
+        if (!this.selectedPolicyDetails || !this.selectedPolicyDetails.teamDocuments) {
+            return [];
+        }
+        const knownTeams = ['RENEWER', 'CLAIMS', 'SALES', 'UNDERWRITING'];
+        return this.selectedPolicyDetails.teamDocuments.filter((doc: any) => {
+            const docTeam = (doc.uploadedByTeam || '').toUpperCase();
+            const docType = (doc.documentType || '').toUpperCase();
+            const isKnown = knownTeams.some(k => docTeam === k || docType.startsWith(k) || (k === 'CLAIMS' && docType.includes('CLAIMS')));
+            return !isKnown;
+        });
     }
 
     // Edit Mode Logic (Mirrored from MIS/Admin Dashboard)

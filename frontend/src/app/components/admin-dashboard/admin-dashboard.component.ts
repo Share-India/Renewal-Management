@@ -719,7 +719,7 @@ import * as XLSX from 'xlsx';
                                             (click)="viewTeamDocument(doc.id)">
                                             <i class="bi bi-eye me-1"></i> View
                                         </button>
-                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                        <button *ngIf="canDeleteDocument(doc, 'RENEWER')" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
                                             (click)="deleteTeamDocument(doc.id)" title="Delete Document">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -754,7 +754,7 @@ import * as XLSX from 'xlsx';
                                             (click)="viewTeamDocument(doc.id)">
                                             <i class="bi bi-eye me-1"></i> View
                                         </button>
-                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                        <button *ngIf="canDeleteDocument(doc, 'CLAIMS')" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
                                             (click)="deleteTeamDocument(doc.id)" title="Delete Document">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -789,7 +789,7 @@ import * as XLSX from 'xlsx';
                                             (click)="viewTeamDocument(doc.id)">
                                             <i class="bi bi-eye me-1"></i> View
                                         </button>
-                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                        <button *ngIf="canDeleteDocument(doc, 'SALES')" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
                                             (click)="deleteTeamDocument(doc.id)" title="Delete Document">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -824,7 +824,42 @@ import * as XLSX from 'xlsx';
                                             (click)="viewTeamDocument(doc.id)">
                                             <i class="bi bi-eye me-1"></i> View
                                         </button>
-                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                        <button *ngIf="canDeleteDocument(doc, 'UNDERWRITING')" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="deleteTeamDocument(doc.id)" title="Delete Document">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Other Team Documents Section -->
+            <div *ngIf="getOtherTeamDocuments().length > 0" class="mt-3">
+                <h6 class="text-secondary fw-bold mb-2"><i class="bi bi-folder-fill text-secondary me-2"></i>Other Team Documents</h6>
+                <div class="row g-2">
+                    <div class="col-md-6" *ngFor="let doc of getOtherTeamDocuments()">
+                        <div class="card h-100 border-0 shadow-sm" style="background-color: #f8f9fa;">
+                            <div class="card-body d-flex align-items-center justify-content-between p-2 gap-2">
+                                <div class="d-flex align-items-center overflow-hidden">
+                                    <div class="icon-square bg-white text-secondary rounded p-2 me-2 shadow-sm flex-shrink-0">
+                                        <i class="bi bi-file-earmark fs-5"></i>
+                                    </div>
+                                    <div class="text-truncate">
+                                        <div class="fw-bold text-dark text-truncate small" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;">By: {{ doc.uploadedByUsername || doc.uploadedByTeam || 'Unknown' }}</small>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-white text-muted border" *ngIf="doc.uploadedAt || doc.uploadDate" style="font-size: 0.7rem;">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
+                                    <div class="d-flex gap-1 flex-shrink-0">
+                                        <button class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="viewTeamDocument(doc.id)">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                        <button *ngIf="canDeleteDocument(doc, doc.uploadedByTeam)" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
                                             (click)="deleteTeamDocument(doc.id)" title="Delete Document">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -3559,7 +3594,43 @@ export class AdminDashboardComponent implements OnInit {
     if (!this.selectedViewPolicy || !this.selectedViewPolicy.teamDocuments) {
       return [];
     }
-    return this.selectedViewPolicy.teamDocuments.filter((doc: any) => (doc.uploadedByTeam || '').toUpperCase() === (team || '').toUpperCase());
+    const target = (team || '').toUpperCase();
+    return this.selectedViewPolicy.teamDocuments.filter((doc: any) => {
+      const docTeam = (doc.uploadedByTeam || '').toUpperCase();
+      const docType = (doc.documentType || '').toUpperCase();
+      return docTeam === target || docType.startsWith(target) || (target === 'CLAIMS' && docType.includes('CLAIMS'));
+    });
+  }
+
+  getOtherTeamDocuments(): any[] {
+    if (!this.selectedViewPolicy || !this.selectedViewPolicy.teamDocuments) {
+      return [];
+    }
+    const knownTeams = ['RENEWER', 'CLAIMS', 'SALES', 'UNDERWRITING'];
+    return this.selectedViewPolicy.teamDocuments.filter((doc: any) => {
+      const docTeam = (doc.uploadedByTeam || '').toUpperCase();
+      const docType = (doc.documentType || '').toUpperCase();
+      const isKnown = knownTeams.some(k => docTeam === k || docType.startsWith(k) || (k === 'CLAIMS' && docType.includes('CLAIMS')));
+      return !isKnown;
+    });
+  }
+
+  canDeleteDocument(doc: any, team?: string): boolean {
+    if (!doc) return false;
+    if (this.authService.hasRole('ADMIN')) return true;
+
+    const currentUser = this.authService.getCurrentUser()?.username;
+    if (currentUser && doc.uploadedByUsername && 
+        doc.uploadedByUsername.trim().toLowerCase() === currentUser.trim().toLowerCase()) {
+      return true;
+    }
+
+    const docTeam = ((doc.uploadedByTeam || '') || (doc.documentType ? doc.documentType.split('_')[0] : '') || (team || '')).toUpperCase();
+    if (docTeam.includes('CLAIMS') && this.authService.hasRole('CLAIMS_MANAGER')) return true;
+    if (docTeam.includes('UNDERWRITING') && this.authService.hasRole('UNDERWRITING_MANAGER')) return true;
+    if (docTeam.includes('SALES') && this.authService.hasRole('SALES_MANAGER')) return true;
+
+    return false;
   }
 
   viewTeamDocument(docId: number) {
