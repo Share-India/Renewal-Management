@@ -4150,6 +4150,41 @@ export class AdminDashboardComponent implements OnInit {
           return;
         }
 
+        const formatDateDMY = (val: any): string => {
+          if (!val) return '';
+          if (typeof val === 'string') {
+            const clean = val.split('T')[0];
+            const parts = clean.split('-');
+            if (parts.length === 3 && parts[0].length === 4) {
+              const [y, m, d] = parts;
+              return `${d.padStart(2, '0')}-${m.padStart(2, '0')}-${y}`;
+            }
+          }
+          const dt = new Date(val);
+          if (isNaN(dt.getTime())) return '';
+          const d = String(dt.getDate()).padStart(2, '0');
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const y = dt.getFullYear();
+          return `${d}-${m}-${y}`;
+        };
+
+        const formatDateTimeDMY = (val: any): string => {
+          if (!val) return '';
+          const dt = new Date(val);
+          if (isNaN(dt.getTime())) return '';
+          const d = String(dt.getDate()).padStart(2, '0');
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const y = dt.getFullYear();
+          let hours = dt.getHours();
+          const minutes = String(dt.getMinutes()).padStart(2, '0');
+          const seconds = String(dt.getSeconds()).padStart(2, '0');
+          const ampm = hours >= 12 ? 'PM' : 'AM';
+          hours = hours % 12;
+          hours = hours ? hours : 12;
+          const strHours = String(hours).padStart(2, '0');
+          return `${d}-${m}-${y}, ${strHours}:${minutes}:${seconds} ${ampm}`;
+        };
+
         const exportData = data.map((r, index) => {
           const p = r.policy || {};
           const c = p.customer || {};
@@ -4163,9 +4198,9 @@ export class AdminDashboardComponent implements OnInit {
             'Policy No': p.policyNumber || '',
             'Insurance Type': p.type || '',
             'Insurer Name': p.insuranceName || '',
-            'Policy Start Date': p.policyStartDate ? new Date(p.policyStartDate).toLocaleDateString() : '',
-            'Policy End Date': p.policyEndDate ? new Date(p.policyEndDate).toLocaleDateString() : '',
-            'Renewal Due date': p.expiryDate ? new Date(p.expiryDate).toLocaleDateString() : '',
+            'Policy Start Date': formatDateDMY(p.policyStartDate),
+            'Policy End Date': formatDateDMY(p.policyEndDate),
+            'Renewal Due date': formatDateDMY(p.expiryDate),
             'Product Name': p.productName || '',
             'Amount': p.amount || 0,
             'Premium': p.duePremium || 0,
@@ -4182,12 +4217,12 @@ export class AdminDashboardComponent implements OnInit {
             'Billing Frequency': c.billingFrequency || '',
             'PPT': '',
             'PT': '',
-            'Payment Date': p.paymentDate ? new Date(p.paymentDate).toLocaleDateString() : '',
+            'Payment Date': formatDateDMY(p.paymentDate),
             'Branch': p.branch || '',
             'Renewer Name': r.agent || '',
             'Outcome': r.outcome || '',
             'Renewer Note': r.notes || '',
-            'Update Time  Details': r.activityDate ? new Date(r.activityDate).toLocaleString() : ''
+            'Update Time  Details': r.activityDate ? formatDateTimeDMY(r.activityDate) : ''
           };
         });
 
