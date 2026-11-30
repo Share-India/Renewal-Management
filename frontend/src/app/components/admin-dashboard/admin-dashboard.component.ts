@@ -53,7 +53,7 @@ import * as XLSX from 'xlsx';
             </button>
             <div *ngIf="!isRmRole() && !isPospRole()" class="input-group input-group-sm shadow-sm ms-2" style="width: 250px;">
               <input type="month" class="form-control border-success text-success fw-bold" [(ngModel)]="selectedMonthForReport" title="Select Month for Report">
-              <button class="btn btn-success" (click)="exportMonthlyReport()" title="Export Monthly Activity">
+              <button class="btn btn-success" (click)="exportMonthlyReport()" [title]="'Export Monthly Activity for ' + (selectedAdminBranch || 'All Branches Globally')">
                 <i class="bi bi-file-earmark-excel me-1"></i> Monthly Report
               </button>
             </div>
@@ -4143,10 +4143,13 @@ export class AdminDashboardComponent implements OnInit {
     const year = parseInt(yearStr, 10);
     const month = parseInt(monthStr, 10);
     
-    this.apiService.getMonthlyActivityReport(year, month, this.selectedAdminBranch).subscribe({
+    const branchToExport = (this.selectedAdminBranch && this.selectedAdminBranch.trim() !== '' && this.selectedAdminBranch !== 'All Branches Globally') ? this.selectedAdminBranch.trim() : '';
+
+    this.apiService.getMonthlyActivityReport(year, month, branchToExport).subscribe({
       next: (data) => {
         if (!data || data.length === 0) {
-          this.notificationService.showErrorModal('No policies found expiring in the selected month.');
+          const branchMsg = branchToExport ? ` for branch "${branchToExport}"` : '';
+          this.notificationService.showErrorModal(`No policies found expiring in the selected month${branchMsg}.`);
           return;
         }
 
@@ -4228,9 +4231,12 @@ export class AdminDashboardComponent implements OnInit {
 
         const worksheet = XLSX.utils.json_to_sheet(exportData);
         const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Monthly Activity');
+        const sheetName = branchToExport ? `Activity - ${branchToExport}`.slice(0, 31) : 'Monthly Activity';
+        XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
 
-        XLSX.writeFile(workbook, `Monthly_Activity_Report_${this.selectedMonthForReport}.xlsx`);
+        const safeBranch = branchToExport ? branchToExport.replace(/[^a-zA-Z0-9_-]/g, '_') : 'All_Branches';
+        XLSX.writeFile(workbook, `Monthly_Activity_Report_${safeBranch}_${this.selectedMonthForReport}.xlsx`);
+        this.notificationService.showSuccessToast(`Exported ${data.length} records for ${branchToExport || 'All Branches Globally'}`);
       },
       error: (err) => {
         console.error('Error fetching monthly report:', err);

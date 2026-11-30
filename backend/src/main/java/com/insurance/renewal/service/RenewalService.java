@@ -2381,7 +2381,15 @@ public class RenewalService {
         LocalDate startDate = LocalDate.of(year, month, 1);
         LocalDate endDate = startDate.withDayOfMonth(startDate.lengthOfMonth());
 
-        List<Policy> policies = policyRepository.findMonthlyReportPolicies(startDate, endDate, branch);
+        String cleanBranch = null;
+        if (branch != null) {
+            String trimmed = branch.trim();
+            if (!trimmed.isEmpty() && !"All Branches Globally".equalsIgnoreCase(trimmed) && !"All Branches".equalsIgnoreCase(trimmed) && !"null".equalsIgnoreCase(trimmed)) {
+                cleanBranch = trimmed;
+            }
+        }
+
+        List<Policy> policies = policyRepository.findMonthlyReportPolicies(startDate, endDate, cleanBranch);
         if (policies == null || policies.isEmpty()) {
             return new java.util.ArrayList<>();
         }

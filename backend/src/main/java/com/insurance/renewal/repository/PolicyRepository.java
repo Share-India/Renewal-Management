@@ -50,7 +50,7 @@ public interface PolicyRepository extends JpaRepository<Policy, Long> {
 
         @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.customer c LEFT JOIN FETCH p.reminder r " +
                "WHERE ((p.policyEndDate >= :startDate AND p.policyEndDate <= :endDate) OR (p.policyEndDate IS NULL AND p.expiryDate >= :startDate AND p.expiryDate <= :endDate)) " +
-               "AND (:branch IS NULL OR :branch = '' OR :branch = 'All Branches Globally' OR p.branch = :branch)")
+               "AND (:branch IS NULL OR :branch = '' OR LOWER(TRIM(:branch)) = 'all branches globally' OR LOWER(TRIM(:branch)) = 'all branches' OR LOWER(TRIM(p.branch)) = LOWER(TRIM(:branch)))")
         List<Policy> findMonthlyReportPolicies(@Param("startDate") LocalDate startDate,
                                                @Param("endDate") LocalDate endDate,
                                                @Param("branch") String branch);
