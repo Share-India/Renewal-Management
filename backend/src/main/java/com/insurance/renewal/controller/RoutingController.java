@@ -545,17 +545,18 @@ public class RoutingController {
         }
 
         com.insurance.renewal.entity.PolicyDocument doc = docOpt.get();
-
-        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
-            return ResponseEntity.status(401).body(Map.of("message", "Unauthorized"));
+            return ResponseEntity.status(401).body(Map.of("message", "Authentication required"));
         }
 
-        String username = auth.getName();
-        String role = auth.getAuthorities().stream().findFirst().map(a -> a.getAuthority().replace("ROLE_", "")).orElse("");
+        String currentUsername = auth.getName();
+        java.util.Set<String> roles = auth.getAuthorities().stream()
+                .map(a -> a.getAuthority().toUpperCase().replace("ROLE_", ""))
+                .collect(Collectors.toSet());
 
-        boolean isAdmin = "ADMIN".equalsIgnoreCase(role);
-        boolean isUploader = doc.getUploadedByUsername() != null && doc.getUploadedByUsername().equalsIgnoreCase(username);
+        boolean isAdmin = roles.contains("ADMIN");
+        boolean isOwner = doc.getUploadedByUsername() != null && doc.getUploadedByUsername().equalsIgnoreCase(currentUsername);
 
         String docTeam = doc.getUploadedByTeam() != null ? doc.getUploadedByTeam().toUpperCase() : "";
         if (docTeam.isEmpty() && doc.getDocumentType() != null) {
@@ -563,23 +564,24 @@ public class RoutingController {
         }
 
         boolean isTeamManager = false;
-        if (docTeam.contains("CLAIMS") && "CLAIMS_MANAGER".equalsIgnoreCase(role)) {
+        if (docTeam.contains("CLAIM") && (roles.contains("CLAIMS_MANAGER") || roles.contains("CLAIM_MANAGER"))) {
             isTeamManager = true;
-        } else if (docTeam.contains("UNDERWRITING") && "UNDERWRITING_MANAGER".equalsIgnoreCase(role)) {
+        } else if (docTeam.contains("UNDERWRIT") && (roles.contains("UNDERWRITING_MANAGER") || roles.contains("UNDERWRITER_MANAGER"))) {
             isTeamManager = true;
-        } else if (docTeam.contains("SALES") && "SALES_MANAGER".equalsIgnoreCase(role)) {
+        } else if (docTeam.contains("SALE") && (roles.contains("SALES_MANAGER") || roles.contains("SALE_MANAGER"))) {
+            isTeamManager = true;
+        } else if (docTeam.contains("RENEW") && roles.contains("RENEWER_MANAGER")) {
             isTeamManager = true;
         }
 
-        if (!isAdmin && !isUploader && !isTeamManager) {
-            return ResponseEntity.status(403).body(Map.of("message", "Permission denied: Only the uploader, their team manager, or an admin can delete this document."));
+        if (!isAdmin && !isOwner && !isTeamManager) {
+            return ResponseEntity.status(403).body(Map.of("message", "Access denied: Only the uploader, their team manager, or an admin can delete this document."));
         }
 
         try {
             java.io.File file = fileStorageService.resolveFile(doc.getFilePath(), doc.getFileName());
-            if (file != null && file.exists()) {
+            if (file != null && file.exists())
                 file.delete();
-            }
         } catch (Exception e) {
         }
         policyDocumentRepository.delete(doc);

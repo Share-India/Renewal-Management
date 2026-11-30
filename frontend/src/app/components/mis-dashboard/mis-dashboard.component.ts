@@ -219,6 +219,91 @@ export class MisDashboardComponent implements OnInit {
     });
   }
 
+  getDocumentsByTeam(team: string): any[] {
+    if (!this.selectedPolicy || !this.selectedPolicy.teamDocuments) {
+      return [];
+    }
+    const target = (team || '').trim().toUpperCase();
+    return this.selectedPolicy.teamDocuments.filter((doc: any) => {
+      const docTeam = (doc.uploadedByTeam || '').trim().toUpperCase();
+      const docType = (doc.documentType || '').trim().toUpperCase();
+      return docTeam === target || docType === `${target}_DOCUMENT` || docType.startsWith(target) || docType.includes(target);
+    });
+  }
+
+  getOtherTeamDocuments(): any[] {
+    if (!this.selectedPolicy || !this.selectedPolicy.teamDocuments) {
+      return [];
+    }
+    const knownTeams = ['RENEWER', 'CLAIMS', 'SALES', 'UNDERWRITING'];
+    return this.selectedPolicy.teamDocuments.filter((doc: any) => {
+      const docTeam = (doc.uploadedByTeam || '').trim().toUpperCase();
+      const docType = (doc.documentType || '').trim().toUpperCase();
+      return !knownTeams.some(k => docTeam === k || docType === `${k}_DOCUMENT` || docType.startsWith(k) || docType.includes(k));
+    });
+  }
+
+  canDeleteDocument(doc: any, team?: string): boolean {
+    if (!doc) return false;
+    if (this.authService.isAdmin() || this.authService.hasRole('ADMIN')) return true;
+
+    const currentUser = (this.authService.getCurrentUser()?.username || '').trim().toLowerCase();
+    const uploader = (doc.uploadedByUsername || '').trim().toLowerCase();
+    if (currentUser && uploader && currentUser === uploader) {
+      return true;
+    }
+
+    const docTeam = (team || doc.uploadedByTeam || doc.documentType || '').toUpperCase();
+    if (docTeam.includes('CLAIM') && this.authService.hasRole('CLAIMS_MANAGER')) {
+      return true;
+    }
+    if (docTeam.includes('UNDERWRIT') && this.authService.hasRole('UNDERWRITING_MANAGER')) {
+      return true;
+    }
+    if (docTeam.includes('SALE') && this.authService.hasRole('SALES_MANAGER')) {
+      return true;
+    }
+    if (docTeam.includes('RENEW') && (this.authService.hasRole('RENEWER_MANAGER') || this.authService.isAdmin())) {
+      return true;
+    }
+
+    return false;
+  }
+
+  viewTeamDocument(docId: number): void {
+    this.apiService.downloadTeamDocument(docId).subscribe({
+      next: (blob: Blob) => {
+        const url = window.URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        setTimeout(() => window.URL.revokeObjectURL(url), 10000);
+      },
+      error: (err: any) => {
+        console.error('Failed to view document:', err);
+        this.notificationService.showErrorModal('Failed to view document.');
+      }
+    });
+  }
+
+  async deleteTeamDocument(docId: number) {
+    if (await this.notificationService.confirmAction('Delete this document?')) {
+      this.apiService.deleteTeamDocument(docId).subscribe({
+        next: () => {
+          this.notificationService.showSuccessToast('Document deleted.');
+          if (this.selectedPolicy && this.selectedPolicy.teamDocuments) {
+            this.selectedPolicy.teamDocuments = this.selectedPolicy.teamDocuments.filter((d: any) => d.id !== docId);
+          }
+        },
+        error: (err) => {
+          console.error('Error deleting document:', err);
+          const msg = err.status === 403
+            ? 'Access denied: Only the uploader, their team manager, or an admin can delete this document.'
+            : (err.error?.message || 'Error deleting document');
+          this.notificationService.showErrorModal(msg);
+        }
+      });
+    }
+  }
+
   // --- Export Logic ---
   
   getFormattedExportData(): any[] {

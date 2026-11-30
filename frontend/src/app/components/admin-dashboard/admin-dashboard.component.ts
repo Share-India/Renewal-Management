@@ -849,7 +849,7 @@ import * as XLSX from 'xlsx';
                                     </div>
                                     <div class="text-truncate">
                                         <div class="fw-bold text-dark text-truncate small" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
-                                        <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;">By: {{ doc.uploadedByUsername || doc.uploadedByTeam || 'Unknown' }}</small>
+                                        <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;">By: {{ doc.uploadedByUsername || doc.uploadedByTeam || 'TEAM' }}</small>
                                     </div>
                                 </div>
                                 <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
@@ -859,7 +859,7 @@ import * as XLSX from 'xlsx';
                                             (click)="viewTeamDocument(doc.id)">
                                             <i class="bi bi-eye me-1"></i> View
                                         </button>
-                                        <button *ngIf="canDeleteDocument(doc, doc.uploadedByTeam)" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                        <button *ngIf="canDeleteDocument(doc)" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
                                             (click)="deleteTeamDocument(doc.id)" title="Delete Document">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -3594,11 +3594,11 @@ export class AdminDashboardComponent implements OnInit {
     if (!this.selectedViewPolicy || !this.selectedViewPolicy.teamDocuments) {
       return [];
     }
-    const target = (team || '').toUpperCase();
+    const target = (team || '').trim().toUpperCase();
     return this.selectedViewPolicy.teamDocuments.filter((doc: any) => {
-      const docTeam = (doc.uploadedByTeam || '').toUpperCase();
-      const docType = (doc.documentType || '').toUpperCase();
-      return docTeam === target || docType.startsWith(target) || (target === 'CLAIMS' && docType.includes('CLAIMS'));
+      const docTeam = (doc.uploadedByTeam || '').trim().toUpperCase();
+      const docType = (doc.documentType || '').trim().toUpperCase();
+      return docTeam === target || docType === `${target}_DOCUMENT` || docType.startsWith(target) || docType.includes(target);
     });
   }
 
@@ -3608,27 +3608,35 @@ export class AdminDashboardComponent implements OnInit {
     }
     const knownTeams = ['RENEWER', 'CLAIMS', 'SALES', 'UNDERWRITING'];
     return this.selectedViewPolicy.teamDocuments.filter((doc: any) => {
-      const docTeam = (doc.uploadedByTeam || '').toUpperCase();
-      const docType = (doc.documentType || '').toUpperCase();
-      const isKnown = knownTeams.some(k => docTeam === k || docType.startsWith(k) || (k === 'CLAIMS' && docType.includes('CLAIMS')));
-      return !isKnown;
+      const docTeam = (doc.uploadedByTeam || '').trim().toUpperCase();
+      const docType = (doc.documentType || '').trim().toUpperCase();
+      return !knownTeams.some(k => docTeam === k || docType === `${k}_DOCUMENT` || docType.startsWith(k) || docType.includes(k));
     });
   }
 
   canDeleteDocument(doc: any, team?: string): boolean {
     if (!doc) return false;
-    if (this.authService.hasRole('ADMIN')) return true;
+    if (this.authService.isAdmin() || this.authService.hasRole('ADMIN')) return true;
 
-    const currentUser = this.authService.getCurrentUser()?.username;
-    if (currentUser && doc.uploadedByUsername && 
-        doc.uploadedByUsername.trim().toLowerCase() === currentUser.trim().toLowerCase()) {
+    const currentUser = (this.authService.getCurrentUser()?.username || '').trim().toLowerCase();
+    const uploader = (doc.uploadedByUsername || '').trim().toLowerCase();
+    if (currentUser && uploader && currentUser === uploader) {
       return true;
     }
 
-    const docTeam = ((doc.uploadedByTeam || '') || (doc.documentType ? doc.documentType.split('_')[0] : '') || (team || '')).toUpperCase();
-    if (docTeam.includes('CLAIMS') && this.authService.hasRole('CLAIMS_MANAGER')) return true;
-    if (docTeam.includes('UNDERWRITING') && this.authService.hasRole('UNDERWRITING_MANAGER')) return true;
-    if (docTeam.includes('SALES') && this.authService.hasRole('SALES_MANAGER')) return true;
+    const docTeam = (team || doc.uploadedByTeam || doc.documentType || '').toUpperCase();
+    if (docTeam.includes('CLAIM') && this.authService.hasRole('CLAIMS_MANAGER')) {
+      return true;
+    }
+    if (docTeam.includes('UNDERWRIT') && this.authService.hasRole('UNDERWRITING_MANAGER')) {
+      return true;
+    }
+    if (docTeam.includes('SALE') && this.authService.hasRole('SALES_MANAGER')) {
+      return true;
+    }
+    if (docTeam.includes('RENEW') && (this.authService.hasRole('RENEWER_MANAGER') || this.authService.isAdmin())) {
+      return true;
+    }
 
     return false;
   }
@@ -3662,7 +3670,13 @@ export class AdminDashboardComponent implements OnInit {
             this.selectedViewPolicy.teamDocuments = this.selectedViewPolicy.teamDocuments.filter((d: any) => d.id !== docId);
           }
         },
-        error: (err) => this.notificationService.showErrorModal('Error deleting document')
+        error: (err) => {
+          console.error('Error deleting document:', err);
+          const msg = err.status === 403
+            ? 'Access denied: Only the uploader, their team manager, or an admin can delete this document.'
+            : (err.error?.message || 'Error deleting document');
+          this.notificationService.showErrorModal(msg);
+        }
       });
     }
   }

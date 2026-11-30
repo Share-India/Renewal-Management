@@ -777,18 +777,29 @@ export class CustomerListComponent implements OnChanges {
 
     canDeleteDocument(doc: any, team?: string): boolean {
         if (!doc) return false;
-        if (this.authService.hasRole('ADMIN')) return true;
+        if (this.isAdmin) return true;
 
-        const currentUser = this.authService.getCurrentUser()?.username;
-        if (currentUser && doc.uploadedByUsername && 
-            doc.uploadedByUsername.trim().toLowerCase() === currentUser.trim().toLowerCase()) {
+        const currentUser = (this.authService.getCurrentUser()?.username || '').trim().toLowerCase();
+        const uploader = (doc.uploadedByUsername || '').trim().toLowerCase();
+        // The uploader ("only to them")
+        if (currentUser && uploader && currentUser === uploader) {
             return true;
         }
 
-        const docTeam = ((doc.uploadedByTeam || '') || (doc.documentType ? doc.documentType.split('_')[0] : '') || (team || '')).toUpperCase();
-        if (docTeam.includes('CLAIMS') && this.isClaimsManager) return true;
-        if (docTeam.includes('UNDERWRITING') && this.isUnderwritingManager) return true;
-        if (docTeam.includes('SALES') && this.isSalesManager) return true;
+        // Team manager ("and their team manager")
+        const docTeam = (team || doc.uploadedByTeam || doc.documentType || '').toUpperCase();
+        if (docTeam.includes('CLAIM') && this.isClaimsManager) {
+            return true;
+        }
+        if (docTeam.includes('UNDERWRIT') && this.isUnderwritingManager) {
+            return true;
+        }
+        if (docTeam.includes('SALE') && this.isSalesManager) {
+            return true;
+        }
+        if (docTeam.includes('RENEW') && (this.authService.hasRole('RENEWER_MANAGER') || this.isAdmin)) {
+            return true;
+        }
 
         return false;
     }
@@ -1319,11 +1330,11 @@ Renewal Due Date : ${endDate}`;
         if (!this.selectedPolicyDetails || !this.selectedPolicyDetails.teamDocuments) {
             return [];
         }
-        const target = (team || '').toUpperCase();
+        const target = (team || '').trim().toUpperCase();
         return this.selectedPolicyDetails.teamDocuments.filter((doc: any) => {
-            const docTeam = (doc.uploadedByTeam || '').toUpperCase();
-            const docType = (doc.documentType || '').toUpperCase();
-            return docTeam === target || docType.startsWith(target) || (target === 'CLAIMS' && docType.includes('CLAIMS'));
+            const docTeam = (doc.uploadedByTeam || '').trim().toUpperCase();
+            const docType = (doc.documentType || '').trim().toUpperCase();
+            return docTeam === target || docType === `${target}_DOCUMENT` || docType.startsWith(target) || docType.includes(target);
         });
     }
 
@@ -1333,10 +1344,9 @@ Renewal Due Date : ${endDate}`;
         }
         const knownTeams = ['RENEWER', 'CLAIMS', 'SALES', 'UNDERWRITING'];
         return this.selectedPolicyDetails.teamDocuments.filter((doc: any) => {
-            const docTeam = (doc.uploadedByTeam || '').toUpperCase();
-            const docType = (doc.documentType || '').toUpperCase();
-            const isKnown = knownTeams.some(k => docTeam === k || docType.startsWith(k) || (k === 'CLAIMS' && docType.includes('CLAIMS')));
-            return !isKnown;
+            const docTeam = (doc.uploadedByTeam || '').trim().toUpperCase();
+            const docType = (doc.documentType || '').trim().toUpperCase();
+            return !knownTeams.some(k => docTeam === k || docType === `${k}_DOCUMENT` || docType.startsWith(k) || docType.includes(k));
         });
     }
 
@@ -1636,17 +1646,23 @@ Renewal Due Date : ${endDate}`;
     }
 
     async deleteTeamDocument(docId: number) {
-        if (await this.notificationService.confirmAction(`Delete this document?`)) {
+        if (await this.notificationService.confirmAction(`Are you sure you want to delete this document?`)) {
             this.apiService.deleteTeamDocument(docId).subscribe({
                 next: () => {
                     this.notificationService.showSuccessToast('Document deleted.');
                     this.dataUpdated.emit();
                     // update local list if possible, but simplest is to close modal or refresh
-                    if (this.selectedPolicyDetails) {
+                    if (this.selectedPolicyDetails && this.selectedPolicyDetails.teamDocuments) {
                         this.selectedPolicyDetails.teamDocuments = this.selectedPolicyDetails.teamDocuments.filter((d: any) => d.id !== docId);
                     }
                 },
-                error: (err) => this.notificationService.showErrorModal('Error deleting document')
+                error: (err) => {
+                    console.error('Error deleting document:', err);
+                    const msg = err.status === 403
+                        ? 'Access denied: Only the uploader, their team manager, or an admin can delete this document.'
+                        : (err.error?.message || 'Error deleting document');
+                    this.notificationService.showErrorModal(msg);
+                }
             });
         }
     }
