@@ -15,9 +15,9 @@ import { forkJoin, of, finalize } from 'rxjs';
   standalone: true,
   imports: [CommonModule, FormsModule, TimelineComponent, CustomerListComponent, WorkProgressComponent],
   template: `
-    <div class="container mt-4">
-      <!-- Top 10 High-Value Policies Popup -->
-      <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1055; margin-top: 60px;" *ngIf="topHighValuePolicies.length > 0">
+    <div class="container-fluid px-3 px-xl-4 mt-3" style="max-width: 1440px;">
+      <!-- Top 10 High-Value Policies Popup (Floating FAB in bottom-right) -->
+      <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1055; margin-bottom: 16px; margin-right: 8px;" *ngIf="topHighValuePolicies.length > 0">
         
         <!-- Reopen Button -->
         <div class="text-end" *ngIf="!showHighValuePopup" style="pointer-events: auto;">
@@ -79,36 +79,55 @@ import { forkJoin, of, finalize } from 'rxjs';
           </div>
         </div>
       </div>
-      <div class="header-section d-flex justify-content-between align-items-center mb-4">
+      <div class="header-section d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-          <h2 class="fw-bold" style="color: #2c3e50;">{{ getDashboardTitle() }}</h2>
-          <p class="text-muted mb-0" style="font-size: 1.1rem;">{{ getDashboardSubtitle() }}</p>
+          <h2 class="fw-bold mb-1" style="color: #1e293b; font-size: 1.65rem; letter-spacing: -0.01em;">{{ getDashboardTitle() }}</h2>
+          <p class="text-muted mb-0" style="font-size: 0.875rem;">{{ getDashboardSubtitle() }}</p>
         </div>
         
-        <div class="d-flex gap-2 align-items-center">
+        <div class="d-flex gap-2 align-items-center flex-nowrap ms-auto">
           <!-- Branch Switcher for Multi-Branch Renewers -->
           <ng-container *ngIf="availableBranches.length > 1">
-            <div class="input-group shadow-sm me-2" style="width: auto;">
-              <span class="input-group-text bg-white border-end-0 text-primary">
+            <div class="input-group shadow-sm" style="width: auto; height: 38px;">
+              <span class="input-group-text bg-white border-end-0 text-primary px-2.5" style="border-radius: 8px 0 0 8px; border-color: #cbd5e1;">
                 <i class="bi bi-geo-alt-fill"></i>
               </span>
-              <select class="form-select border-start-0 fw-bold" [(ngModel)]="selectedBranch" (change)="onBranchChange()">
+              <select class="form-select border-start-0 fw-bold branch-select" 
+                      [(ngModel)]="selectedBranch" 
+                      (change)="onBranchChange()">
                 <option *ngFor="let branch of availableBranches" [value]="branch">{{ branch }}</option>
               </select>
             </div>
           </ng-container>
 
-          <button class="btn btn-warning" *ngIf="isManager()" (click)="openReturnedToRenewer()">
-            <i class="bi bi-arrow-return-left"></i> Returned to Renewer (75 Days)
+          <button type="button"
+                  class="btn-action-returned shadow-sm" 
+                  *ngIf="isManager()" 
+                  (click)="openReturnedToRenewer()"
+                  [ngClass]="{'active': selectedDay === 'returned-to-renewer'}"
+                  title="View policies returned to renewer in the last 75 days">
+            <i class="bi bi-arrow-return-left" [style.color]="selectedDay === 'returned-to-renewer' ? '#ffffff' : '#d97706'" style="font-size: 1rem;"></i>
+            <span>Returned to Renewer</span>
           </button>
-          <button class="btn btn-outline-dark" *ngIf="isManager()" (click)="openAddMemberModal()">
-            <i class="bi bi-person-plus-fill"></i> Add Member
+          <button type="button"
+                  class="btn-action-member shadow-sm" 
+                  *ngIf="isManager()" 
+                  (click)="openAddMemberModal()">
+            <i class="bi bi-person-plus-fill"></i>
+            <span>Add Member</span>
           </button>
-          <button class="btn btn-success" *ngIf="!isTeamRole()" (click)="openTodaysWork()">
-            <i class="bi bi-briefcase"></i> Today's Work
+          <button type="button"
+                  class="btn-action-todays-work shadow-sm" 
+                  *ngIf="!isTeamRole()" 
+                  (click)="openTodaysWork()">
+            <i class="bi bi-briefcase-fill"></i>
+            <span>Today's Work</span>
           </button>
-          <button class="btn btn-primary" (click)="openRenewalModal()">
-            <i class="bi bi-plus-circle"></i> Add / Edit Policy
+          <button type="button"
+                  class="btn-action-add-policy shadow-sm" 
+                  (click)="openRenewalModal()">
+            <i class="bi bi-plus-circle-fill"></i>
+            <span>Add / Edit Policy</span>
           </button>
         </div>
       </div>
@@ -1496,21 +1515,142 @@ import { forkJoin, of, finalize } from 'rxjs';
     .mb-4 { margin-bottom: 1.5rem; }
     
     .header-section { 
-      margin-bottom: 2rem; 
-      padding-bottom: 1.5rem; 
-      border-bottom: 1px solid var(--border-color);
+      margin-bottom: 1.5rem; 
+      padding-bottom: 1.25rem; 
+      border-bottom: 1px solid var(--border-color, #e2e8f0);
     }
     .header-section h2 { 
-      margin-bottom: 0; 
-      color: var(--primary-dark); 
+      margin-bottom: 0.25rem; 
+      color: #1e293b; 
       font-weight: 800;
-      font-size: 2rem;
+      font-size: 1.65rem;
       letter-spacing: -0.02em;
     }
     .header-section p {
-      font-size: 1.1rem;
-      color: var(--text-secondary);
+      font-size: 0.875rem;
+      color: #64748b;
       margin: 0;
+    }
+
+    .branch-select {
+      border-radius: 0 8px 8px 0;
+      border-color: #cbd5e1;
+      font-size: 0.875rem;
+      height: 38px;
+      cursor: pointer;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+      padding-right: 2rem !important;
+      background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23475569' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+      background-repeat: no-repeat !important;
+      background-position: right 0.65rem center !important;
+      background-size: 14px 10px !important;
+    }
+
+    .btn-action-returned {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #ffffff;
+      border: 1.5px solid #f59e0b;
+      color: #92400e;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+    .btn-action-returned:hover {
+      background: #fffbeb;
+      border-color: #d97706;
+      color: #78350f;
+      box-shadow: 0 2px 6px rgba(245, 158, 11, 0.25);
+    }
+    .btn-action-returned.active {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      border-color: #d97706;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(217, 119, 6, 0.35);
+    }
+    .btn-action-returned.active i {
+      color: #ffffff !important;
+    }
+
+    .btn-action-member {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      color: #334155;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+    .btn-action-member:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      color: #0f172a;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    }
+
+    .btn-action-todays-work {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #10b981;
+      border: 1px solid #059669;
+      color: #ffffff;
+      cursor: pointer;
+      text-decoration: none;
+      box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+      transition: all 0.2s ease;
+    }
+    .btn-action-todays-work:hover {
+      background: #059669;
+      color: #ffffff;
+      box-shadow: 0 3px 8px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-action-add-policy {
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      border: 1px solid #1d4ed8;
+      color: #ffffff;
+      cursor: pointer;
+      text-decoration: none;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+      transition: all 0.2s ease;
+    }
+    .btn-action-add-policy:hover {
+      background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
     }
     
     .section-title { 
