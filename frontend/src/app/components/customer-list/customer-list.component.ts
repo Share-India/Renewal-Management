@@ -777,9 +777,12 @@ export class CustomerListComponent implements OnChanges {
 
     canDeleteDocument(doc: any, team: string): boolean {
         const currentUser = this.authService.getCurrentUser()?.username;
+        if (this.authService.hasRole('ADMIN')) return true;
         if (team === 'CLAIMS' && this.isClaimsManager) return true;
         if (team === 'UNDERWRITING' && this.isUnderwritingManager) return true;
-        return doc.uploadedByUsername === currentUser;
+        if (team === 'SALES' && this.isSalesManager) return true;
+        if (team === 'RENEWER' && this.isRenewer) return true;
+        return !!currentUser && doc.uploadedByUsername === currentUser;
     }
 
     get canViewSensitiveInfo(): boolean {
@@ -1308,7 +1311,7 @@ Renewal Due Date : ${endDate}`;
         if (!this.selectedPolicyDetails || !this.selectedPolicyDetails.teamDocuments) {
             return [];
         }
-        return this.selectedPolicyDetails.teamDocuments.filter((doc: any) => doc.uploadedByTeam === team);
+        return this.selectedPolicyDetails.teamDocuments.filter((doc: any) => (doc.uploadedByTeam || '').toUpperCase() === (team || '').toUpperCase());
     }
 
     // Edit Mode Logic (Mirrored from MIS/Admin Dashboard)

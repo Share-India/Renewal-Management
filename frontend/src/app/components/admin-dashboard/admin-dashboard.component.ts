@@ -692,9 +692,149 @@ import * as XLSX from 'xlsx';
                     <i class="bi bi-eye"></i> View Policy Document
                 </button>
             </div>
-             <p class="text-muted small mt-2" *ngIf="!selectedViewPolicy.paymentDocumentPath && !selectedViewPolicy.policyDocumentPath">
+             <p class="text-muted small mt-2" *ngIf="!selectedViewPolicy.paymentDocumentPath && !selectedViewPolicy.policyDocumentPath && (!selectedViewPolicy.teamDocuments || selectedViewPolicy.teamDocuments.length === 0)">
                 No documents uploaded for this policy.
             </p>
+
+            <!-- Renewer Documents Section -->
+            <div *ngIf="getDocumentsByTeam('RENEWER').length > 0" class="mt-3">
+                <h6 class="text-secondary fw-bold mb-2"><i class="bi bi-folder-fill text-primary me-2"></i>Renewer Documents</h6>
+                <div class="row g-2">
+                    <div class="col-md-6" *ngFor="let doc of getDocumentsByTeam('RENEWER')">
+                        <div class="card h-100 border-0 shadow-sm" style="background-color: #eef2ff;">
+                            <div class="card-body d-flex align-items-center justify-content-between p-2 gap-2">
+                                <div class="d-flex align-items-center overflow-hidden">
+                                    <div class="icon-square bg-white text-primary rounded p-2 me-2 shadow-sm flex-shrink-0">
+                                        <i class="bi bi-file-earmark fs-5"></i>
+                                    </div>
+                                    <div class="text-truncate">
+                                        <div class="fw-bold text-dark text-truncate small" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;">By: {{ doc.uploadedByUsername || 'RENEWER' }}</small>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-white text-muted border" *ngIf="doc.uploadedAt || doc.uploadDate" style="font-size: 0.7rem;">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
+                                    <div class="d-flex gap-1 flex-shrink-0">
+                                        <button class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="viewTeamDocument(doc.id)">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="deleteTeamDocument(doc.id)" title="Delete Document">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Claims Documents Section -->
+            <div *ngIf="getDocumentsByTeam('CLAIMS').length > 0" class="mt-3">
+                <h6 class="text-secondary fw-bold mb-2"><i class="bi bi-folder-fill text-success me-2"></i>Claims Documents</h6>
+                <div class="row g-2">
+                    <div class="col-md-6" *ngFor="let doc of getDocumentsByTeam('CLAIMS')">
+                        <div class="card h-100 border-0 shadow-sm" style="background-color: #f0fdf4;">
+                            <div class="card-body d-flex align-items-center justify-content-between p-2 gap-2">
+                                <div class="d-flex align-items-center overflow-hidden">
+                                    <div class="icon-square bg-white text-success rounded p-2 me-2 shadow-sm flex-shrink-0">
+                                        <i class="bi bi-file-earmark fs-5"></i>
+                                    </div>
+                                    <div class="text-truncate">
+                                        <div class="fw-bold text-dark text-truncate small" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;">By: {{ doc.uploadedByUsername || 'CLAIMS' }}</small>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-white text-muted border" *ngIf="doc.uploadedAt || doc.uploadDate" style="font-size: 0.7rem;">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
+                                    <div class="d-flex gap-1 flex-shrink-0">
+                                        <button class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="viewTeamDocument(doc.id)">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="deleteTeamDocument(doc.id)" title="Delete Document">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sales Documents Section -->
+            <div *ngIf="getDocumentsByTeam('SALES').length > 0" class="mt-3">
+                <h6 class="text-secondary fw-bold mb-2"><i class="bi bi-folder-fill text-info me-2"></i>Sales Documents</h6>
+                <div class="row g-2">
+                    <div class="col-md-6" *ngFor="let doc of getDocumentsByTeam('SALES')">
+                        <div class="card h-100 border-0 shadow-sm" style="background-color: #f0f9ff;">
+                            <div class="card-body d-flex align-items-center justify-content-between p-2 gap-2">
+                                <div class="d-flex align-items-center overflow-hidden">
+                                    <div class="icon-square bg-white text-info rounded p-2 me-2 shadow-sm flex-shrink-0">
+                                        <i class="bi bi-file-earmark fs-5"></i>
+                                    </div>
+                                    <div class="text-truncate">
+                                        <div class="fw-bold text-dark text-truncate small" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;">By: {{ doc.uploadedByUsername || 'SALES' }}</small>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-white text-muted border" *ngIf="doc.uploadedAt || doc.uploadDate" style="font-size: 0.7rem;">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
+                                    <div class="d-flex gap-1 flex-shrink-0">
+                                        <button class="btn btn-sm btn-outline-info rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="viewTeamDocument(doc.id)">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="deleteTeamDocument(doc.id)" title="Delete Document">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Underwriting Documents Section -->
+            <div *ngIf="getDocumentsByTeam('UNDERWRITING').length > 0" class="mt-3">
+                <h6 class="text-secondary fw-bold mb-2"><i class="bi bi-folder-fill text-warning me-2"></i>Underwriting Documents</h6>
+                <div class="row g-2">
+                    <div class="col-md-6" *ngFor="let doc of getDocumentsByTeam('UNDERWRITING')">
+                        <div class="card h-100 border-0 shadow-sm" style="background-color: #fdfae6;">
+                            <div class="card-body d-flex align-items-center justify-content-between p-2 gap-2">
+                                <div class="d-flex align-items-center overflow-hidden">
+                                    <div class="icon-square bg-white text-warning rounded p-2 me-2 shadow-sm flex-shrink-0">
+                                        <i class="bi bi-file-earmark fs-5"></i>
+                                    </div>
+                                    <div class="text-truncate">
+                                        <div class="fw-bold text-dark text-truncate small" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;">By: {{ doc.uploadedByUsername || 'UNDERWRITING' }}</small>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-white text-muted border" *ngIf="doc.uploadedAt || doc.uploadDate" style="font-size: 0.7rem;">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
+                                    <div class="d-flex gap-1 flex-shrink-0">
+                                        <button class="btn btn-sm btn-outline-warning rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="viewTeamDocument(doc.id)">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 text-nowrap" style="font-size: 0.75rem;"
+                                            (click)="deleteTeamDocument(doc.id)" title="Delete Document">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
         <div class="modal-footer">
             <button type="button" class="btn btn-secondary" (click)="closeViewModal()">Close</button>
@@ -3413,6 +3553,47 @@ export class AdminDashboardComponent implements OnInit {
   closeViewModal() {
     this.showViewModal = false;
     this.selectedViewPolicy = null;
+  }
+
+  getDocumentsByTeam(team: string): any[] {
+    if (!this.selectedViewPolicy || !this.selectedViewPolicy.teamDocuments) {
+      return [];
+    }
+    return this.selectedViewPolicy.teamDocuments.filter((doc: any) => (doc.uploadedByTeam || '').toUpperCase() === (team || '').toUpperCase());
+  }
+
+  viewTeamDocument(docId: number) {
+    this.apiService.downloadTeamDocument(docId).subscribe({
+      next: (blob) => {
+        const url = window.URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        setTimeout(() => window.URL.revokeObjectURL(url), 10000);
+      },
+      error: (err: any) => {
+        console.error('Failed to view document:', err);
+        const status = err?.status;
+        const msg = status === 404
+          ? 'The requested document file could not be found on the server.'
+          : (status === 401 || status === 403)
+            ? 'Authentication required or session expired to view this document.'
+            : 'Failed to view document (' + (status ? 'HTTP ' + status : 'Network Error') + ').';
+        this.notificationService.showErrorModal(msg);
+      }
+    });
+  }
+
+  async deleteTeamDocument(docId: number) {
+    if (await this.notificationService.confirmAction('Delete this document?')) {
+      this.apiService.deleteTeamDocument(docId).subscribe({
+        next: () => {
+          this.notificationService.showSuccessToast('Document deleted.');
+          if (this.selectedViewPolicy && this.selectedViewPolicy.teamDocuments) {
+            this.selectedViewPolicy.teamDocuments = this.selectedViewPolicy.teamDocuments.filter((d: any) => d.id !== docId);
+          }
+        },
+        error: (err) => this.notificationService.showErrorModal('Error deleting document')
+      });
+    }
   }
 
   viewDocument(type: 'payment' | 'policy') {

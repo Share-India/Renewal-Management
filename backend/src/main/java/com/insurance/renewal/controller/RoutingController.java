@@ -506,7 +506,9 @@ public class RoutingController {
                         org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
                         if (auth != null && auth.isAuthenticated()) {
                             doc.setUploadedByUsername(auth.getName());
+                            doc.setUploadedByRole(auth.getAuthorities().stream().findFirst().map(a -> a.getAuthority()).orElse(null));
                         }
+                        doc.setUploadDate(java.time.LocalDateTime.now());
 
                         doc.setPolicy(policy);
                         policy.getTeamDocuments().add(doc);

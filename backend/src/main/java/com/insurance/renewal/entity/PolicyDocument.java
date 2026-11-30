@@ -29,8 +29,25 @@ public class PolicyDocument {
 
     private String uploadedByUsername;
 
+    @Column(name = "uploaded_by_role")
+    private String uploadedByRole;
+
+    @Column(name = "upload_date")
+    private java.time.LocalDateTime uploadDate;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "policy_id")
     @JsonIgnore
     private Policy policy;
+
+    @PrePersist
+    protected void onCreate() {
+        if (uploadDate == null) {
+            uploadDate = java.time.LocalDateTime.now();
+        }
+    }
+
+    public java.time.LocalDateTime getUploadedAt() {
+        return uploadDate != null ? uploadDate : java.time.LocalDateTime.now();
+    }
 }

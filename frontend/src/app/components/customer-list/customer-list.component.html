@@ -824,12 +824,12 @@
                                         <i class="bi bi-file-earmark fs-4"></i>
                                     </div>
                                     <div class="text-truncate">
-                                        <div class="fw-bold text-dark text-truncate" [title]="doc.fileName">{{ doc.fileName }}</div>
-                                        <small class="text-muted d-block text-truncate">By: RENEWER</small>
+                                        <div class="fw-bold text-dark text-truncate" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate">By: {{ doc.uploadedByUsername || 'RENEWER' }}</small>
                                     </div>
                                 </div>
                                 <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
-                                    <span class="badge bg-white text-muted border mb-1">{{ doc.uploadedAt | date:'MMM d, y, h:mm a' }}</span>
+                                    <span class="badge bg-white text-muted border mb-1" *ngIf="doc.uploadedAt || doc.uploadDate">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
                                     <div class="d-flex gap-2 flex-shrink-0">
                                         <button class="btn btn-sm btn-outline-primary rounded-pill px-3 text-nowrap"
                                             (click)="viewTeamDocument(doc.id)">
@@ -859,19 +859,22 @@
                                         <i class="bi bi-file-earmark fs-4"></i>
                                     </div>
                                     <div class="text-truncate">
-                                        <div class="fw-bold text-dark text-truncate" [title]="doc.fileName">{{ doc.fileName }}</div>
-                                        <small class="text-muted d-block text-truncate">By: CLAIMS</small>
+                                        <div class="fw-bold text-dark text-truncate" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate">By: {{ doc.uploadedByUsername || 'CLAIMS' }}</small>
                                     </div>
                                 </div>
-                                <div class="d-flex gap-2 flex-shrink-0">
-                                    <button class="btn btn-sm btn-outline-success rounded-pill px-3 text-nowrap"
-                                        (click)="viewTeamDocument(doc.id)">
-                                        <i class="bi bi-eye me-1"></i> View
-                                    </button>
-                                    <button *ngIf="canDeleteDocument(doc, 'CLAIMS')" class="btn btn-sm btn-outline-danger rounded-pill px-3 text-nowrap"
-                                        (click)="deleteTeamDocument(doc.id)" title="Delete Document">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-white text-muted border mb-1" *ngIf="doc.uploadedAt || doc.uploadDate">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
+                                    <div class="d-flex gap-2 flex-shrink-0">
+                                        <button class="btn btn-sm btn-outline-success rounded-pill px-3 text-nowrap"
+                                            (click)="viewTeamDocument(doc.id)">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                        <button *ngIf="canDeleteDocument(doc, 'CLAIMS')" class="btn btn-sm btn-outline-danger rounded-pill px-3 text-nowrap"
+                                            (click)="deleteTeamDocument(doc.id)" title="Delete Document">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -891,19 +894,22 @@
                                         <i class="bi bi-file-earmark fs-4"></i>
                                     </div>
                                     <div class="text-truncate">
-                                        <div class="fw-bold text-dark text-truncate" [title]="doc.fileName">{{ doc.fileName }}</div>
-                                        <small class="text-muted d-block text-truncate">By: SALES</small>
+                                        <div class="fw-bold text-dark text-truncate" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate">By: {{ doc.uploadedByUsername || 'SALES' }}</small>
                                     </div>
                                 </div>
-                                <div class="d-flex gap-2 flex-shrink-0">
-                                    <button class="btn btn-sm btn-outline-info rounded-pill px-3 text-nowrap"
-                                        (click)="viewTeamDocument(doc.id)">
-                                        <i class="bi bi-eye me-1"></i> View
-                                    </button>
-                                    <button *ngIf="canDeleteDocument(doc, 'SALES')" class="btn btn-sm btn-outline-danger rounded-pill px-3 text-nowrap"
-                                        (click)="deleteTeamDocument(doc.id)" title="Delete Document">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-white text-muted border mb-1" *ngIf="doc.uploadedAt || doc.uploadDate">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
+                                    <div class="d-flex gap-2 flex-shrink-0">
+                                        <button class="btn btn-sm btn-outline-info rounded-pill px-3 text-nowrap"
+                                            (click)="viewTeamDocument(doc.id)">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                        <button *ngIf="canDeleteDocument(doc, 'SALES')" class="btn btn-sm btn-outline-danger rounded-pill px-3 text-nowrap"
+                                            (click)="deleteTeamDocument(doc.id)" title="Delete Document">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -923,19 +929,22 @@
                                         <i class="bi bi-file-earmark fs-4"></i>
                                     </div>
                                     <div class="text-truncate">
-                                        <div class="fw-bold text-dark text-truncate" [title]="doc.fileName">{{ doc.fileName }}</div>
-                                        <small class="text-muted d-block text-truncate">By: UNDERWRITING</small>
+                                        <div class="fw-bold text-dark text-truncate" [title]="doc.fileName || doc.originalFilename">{{ doc.fileName || doc.originalFilename }}</div>
+                                        <small class="text-muted d-block text-truncate">By: {{ doc.uploadedByUsername || 'UNDERWRITING' }}</small>
                                     </div>
                                 </div>
-                                <div class="d-flex gap-2 flex-shrink-0">
-                                    <button class="btn btn-sm btn-outline-warning rounded-pill px-3 text-nowrap"
-                                        (click)="viewTeamDocument(doc.id)">
-                                        <i class="bi bi-eye me-1"></i> View
-                                    </button>
-                                    <button *ngIf="canDeleteDocument(doc, 'UNDERWRITING')" class="btn btn-sm btn-outline-danger rounded-pill px-3 text-nowrap"
-                                        (click)="deleteTeamDocument(doc.id)" title="Delete Document">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
+                                <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                                    <span class="badge bg-white text-muted border mb-1" *ngIf="doc.uploadedAt || doc.uploadDate">{{ (doc.uploadedAt || doc.uploadDate) | date:'MMM d, y, h:mm a' }}</span>
+                                    <div class="d-flex gap-2 flex-shrink-0">
+                                        <button class="btn btn-sm btn-outline-warning rounded-pill px-3 text-nowrap"
+                                            (click)="viewTeamDocument(doc.id)">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                        <button *ngIf="canDeleteDocument(doc, 'UNDERWRITING')" class="btn btn-sm btn-outline-danger rounded-pill px-3 text-nowrap"
+                                            (click)="deleteTeamDocument(doc.id)" title="Delete Document">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
