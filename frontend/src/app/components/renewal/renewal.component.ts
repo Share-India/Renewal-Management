@@ -434,7 +434,7 @@ import { forkJoin, of, finalize } from 'rxjs';
                     <input type="text" 
                            class="form-control border-0 py-3 ps-1" 
                            style="font-size: 0.98rem; box-shadow: none;" 
-                           placeholder="Type Customer Code (e.g. SIIBPL11626), Policy #, or Customer Name..." 
+                           placeholder="Type Customer Code, Policy #, or Customer Name..." 
                            [(ngModel)]="renewalSearchQuery" 
                            (keyup.enter)="searchRenewalCustomer()" 
                            autofocus>
@@ -456,19 +456,19 @@ import { forkJoin, of, finalize } from 'rxjs';
                     </button>
                   </div>
 
-                  <!-- Quick Search Tips / Suggestions -->
+                  <!-- Search Options / Supported Criteria -->
                   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top border-light-subtle">
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                      <span class="text-muted small fw-semibold"><i class="bi bi-lightning-charge text-warning me-1"></i>Try quick search:</span>
-                      <button type="button" class="btn btn-sm btn-white border bg-white shadow-xs py-1 px-2 rounded-pill small text-secondary" (click)="setRenewalSearchExample('sagar')">
-                        <i class="bi bi-person text-primary me-1"></i> "Sagar"
-                      </button>
-                      <button type="button" class="btn btn-sm btn-white border bg-white shadow-xs py-1 px-2 rounded-pill small text-secondary" (click)="setRenewalSearchExample('SIIBPL11626')">
-                        <i class="bi bi-person-badge text-success me-1"></i> "SIIBPL11626"
-                      </button>
-                      <button type="button" class="btn btn-sm btn-white border bg-white shadow-xs py-1 px-2 rounded-pill small text-secondary" (click)="setRenewalSearchExample('24540762')">
+                      <span class="text-muted small fw-semibold"><i class="bi bi-search text-primary me-1"></i>Search by:</span>
+                      <span class="badge bg-white text-secondary border py-1 px-2 rounded-pill small shadow-xs">
+                        <i class="bi bi-person text-primary me-1"></i> Customer Name
+                      </span>
+                      <span class="badge bg-white text-secondary border py-1 px-2 rounded-pill small shadow-xs">
+                        <i class="bi bi-person-badge text-success me-1"></i> Customer Code
+                      </span>
+                      <span class="badge bg-white text-secondary border py-1 px-2 rounded-pill small shadow-xs">
                         <i class="bi bi-file-earmark-text text-info me-1"></i> Policy Number
-                      </button>
+                      </span>
                     </div>
                     <small class="text-muted">
                       <i class="bi bi-shield-check text-success me-1"></i> Direct lookup by Code / Policy #, or fuzzy search by Name
@@ -494,7 +494,7 @@ import { forkJoin, of, finalize } from 'rxjs';
                           </div>
                         </div>
                         <p class="text-muted small mb-0 mt-2">
-                          Enter the assigned code (e.g. <code class="text-primary fw-bold">SIIBPL11626</code>) to immediately open the customer's full policy portfolio.
+                          Enter the assigned code (e.g. <code class="text-primary fw-bold">SIIBPL10001</code>) to immediately open the customer's full policy portfolio.
                         </p>
                       </div>
                     </div>
