@@ -48,6 +48,13 @@ public interface PolicyRepository extends JpaRepository<Policy, Long> {
         List<Policy> findByExpiryDateBetween(LocalDate startDate, LocalDate endDate);
         List<Policy> findByTargetTeamIgnoreCase(String targetTeam);
 
+        @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.customer c LEFT JOIN FETCH p.reminder r " +
+               "WHERE ((p.policyEndDate >= :startDate AND p.policyEndDate <= :endDate) OR (p.policyEndDate IS NULL AND p.expiryDate >= :startDate AND p.expiryDate <= :endDate)) " +
+               "AND (:branch IS NULL OR :branch = '' OR :branch = 'All Branches Globally' OR p.branch = :branch)")
+        List<Policy> findMonthlyReportPolicies(@Param("startDate") LocalDate startDate,
+                                               @Param("endDate") LocalDate endDate,
+                                               @Param("branch") String branch);
+
         @Query("SELECT p FROM Policy p WHERE (p.expiryDate >= :startDate AND p.expiryDate <= :endDate) OR (p.lastExpiryDate >= :startDate AND p.lastExpiryDate <= :endDate)")
         List<Policy> findPoliciesOriginallyExpiringInRange(@Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
 

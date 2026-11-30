@@ -2381,80 +2381,157 @@ public class RenewalService {
         LocalDate startDate = LocalDate.of(year, month, 1);
         LocalDate endDate = startDate.withDayOfMonth(startDate.lengthOfMonth());
 
-        List<Policy> policies = policyRepository.findByExpiryDateBetween(startDate, endDate);
-        if (branch != null && !branch.isEmpty() && !"All Branches Globally".equalsIgnoreCase(branch)) {
-            policies = policies.stream().filter(p -> branch.equals(p.getBranch())).collect(java.util.stream.Collectors.toList());
+        List<Policy> policies = policyRepository.findMonthlyReportPolicies(startDate, endDate, branch);
+        if (policies == null || policies.isEmpty()) {
+            return new java.util.ArrayList<>();
         }
+
+        // Sort chronologically by policy end date (fallback to expiry date)
+        policies.sort(java.util.Comparator.comparing(
+            (Policy p) -> p.getPolicyEndDate() != null ? p.getPolicyEndDate() : (p.getExpiryDate() != null ? p.getExpiryDate() : LocalDate.MIN)
+        ).thenComparing(Policy::getId));
 
         List<Long> policyIds = policies.stream().map(Policy::getId).collect(java.util.stream.Collectors.toList());
-        if (policyIds.isEmpty()) return new java.util.ArrayList<>();
 
-        List<CallHistory> calls = callHistoryRepository.findByPolicyIdIn(policyIds);
-        List<AuditLog> audits = auditLogRepository.findByPolicyIdIn(policyIds);
-        
+        // Batch fetch CallHistory to prevent IN clause parameter overflow
+        List<CallHistory> calls = new java.util.ArrayList<>();
+        for (int i = 0; i < policyIds.size(); i += 1000) {
+            List<Long> batch = policyIds.subList(i, Math.min(i + 1000, policyIds.size()));
+            calls.addAll(callHistoryRepository.findByPolicyIdIn(batch));
+        }
+
+        // Batch fetch AuditLog to capture team routing, status, and assignment updates
+        List<AuditLog> audits = new java.util.ArrayList<>();
+        for (int i = 0; i < policyIds.size(); i += 1000) {
+            List<Long> batch = policyIds.subList(i, Math.min(i + 1000, policyIds.size()));
+            audits.addAll(auditLogRepository.findByPolicyIdIn(batch));
+        }
+
+        // Group calls by policy ID
+        java.util.Map<Long, java.util.List<CallHistory>> callsByPolicy = calls.stream()
+                .filter(c -> c.getPolicy() != null && c.getPolicy().getId() != null)
+                .collect(java.util.stream.Collectors.groupingBy(c -> c.getPolicy().getId()));
+
+        // Group audits by policy ID
+        java.util.Map<Long, java.util.List<AuditLog>> auditsByPolicy = audits.stream()
+                .filter(a -> a.getPolicyId() != null)
+                .collect(java.util.stream.Collectors.groupingBy(AuditLog::getPolicyId));
+
         List<com.insurance.renewal.dto.MonthlyActivityDTO> reportRows = new java.util.ArrayList<>();
-        
-        // 1. Process Calls
-        for (CallHistory c : calls) {
+
+        for (Policy p : policies) {
             com.insurance.renewal.dto.MonthlyActivityDTO dto = new com.insurance.renewal.dto.MonthlyActivityDTO();
-            Policy p = c.getPolicy();
             dto.setPolicy(p);
-            
-            dto.setActivityDate(c.getCallDate() != null ? c.getCallDate().toString() : "");
-            dto.setRawDate(c.getCallDate());
-            dto.setActivityType("Call Logged");
-            dto.setAgent(c.getAgentName());
-            
-            dto.setOutcome(c.getCallOutcome() != null ? c.getCallOutcome() : "");
-            dto.setNotes(c.getNotes() != null ? c.getNotes() : "");
-            
-            String outcomeStr = c.getCallOutcome() != null ? c.getCallOutcome() : "";
-            String notesStr = c.getNotes() != null ? " - " + c.getNotes() : "";
-            String fup = c.getFollowUpDate() != null ? " (Follow up: " + c.getFollowUpDate().toLocalDate() + ")" : "";
-            dto.setDetails(outcomeStr + notesStr + fup);
-            
+
+            // 1. Check latest CallHistory for this policy
+            java.util.List<CallHistory> pCalls = callsByPolicy.get(p.getId());
+            CallHistory latestCall = null;
+            if (pCalls != null && !pCalls.isEmpty()) {
+                latestCall = pCalls.stream()
+                        .max(java.util.Comparator.comparing(c -> c.getCallDate() != null ? c.getCallDate() : java.time.LocalDateTime.MIN))
+                        .orElse(null);
+            }
+
+            // 2. Check Reminder on this policy
+            Reminder r = p.getReminder();
+            boolean reminderWorked = r != null
+                    && r.getLastReminderSentAt() != null
+                    && r.getLastUpdatedBy() != null
+                    && !"System".equalsIgnoreCase(r.getLastUpdatedBy().trim())
+                    && r.getLastCallOutcome() != null
+                    && !"Pending".equalsIgnoreCase(r.getLastCallOutcome().trim());
+
+            // 3. Check latest AuditLog for this policy
+            java.util.List<AuditLog> pAudits = auditsByPolicy.get(p.getId());
+            AuditLog latestAudit = null;
+            if (pAudits != null && !pAudits.isEmpty()) {
+                latestAudit = pAudits.stream()
+                        .filter(a -> a.getUpdatedBy() != null
+                                && !"System".equalsIgnoreCase(a.getUpdatedBy().trim())
+                                && ("targetTeam".equals(a.getFieldName()) || "status".equals(a.getFieldName())
+                                || "renewalStatus".equals(a.getFieldName()) || "currentAssignee".equals(a.getFieldName())
+                                || "RM Update".equals(a.getFieldName())))
+                        .max(java.util.Comparator.comparing(a -> a.getUpdatedAt() != null ? a.getUpdatedAt() : java.time.LocalDateTime.MIN))
+                        .orElse(null);
+            }
+
+            // Determine latest work event among CallHistory, Reminder, and AuditLog
+            java.time.LocalDateTime callTime = (latestCall != null) ? latestCall.getCallDate() : null;
+            java.time.LocalDateTime reminderTime = reminderWorked ? r.getLastReminderSentAt() : null;
+            java.time.LocalDateTime auditTime = (latestAudit != null) ? latestAudit.getUpdatedAt() : null;
+
+            java.time.LocalDateTime latestTime = null;
+            String bestSource = "NONE";
+
+            if (callTime != null) {
+                latestTime = callTime;
+                bestSource = "CALL";
+            }
+            if (reminderTime != null && (latestTime == null || reminderTime.isAfter(latestTime))) {
+                latestTime = reminderTime;
+                bestSource = "REMINDER";
+            }
+            if (auditTime != null && (latestTime == null || auditTime.isAfter(latestTime))) {
+                latestTime = auditTime;
+                bestSource = "AUDIT";
+            }
+
+            if ("CALL".equals(bestSource) && latestCall != null) {
+                dto.setAgent(latestCall.getAgentName() != null ? latestCall.getAgentName() : "");
+                dto.setOutcome(latestCall.getCallOutcome() != null ? latestCall.getCallOutcome() : "");
+                dto.setNotes(latestCall.getNotes() != null ? latestCall.getNotes() : "");
+                dto.setActivityDate(latestCall.getCallDate() != null ? latestCall.getCallDate().toString() : "");
+                dto.setRawDate(latestCall.getCallDate());
+                String outcomeStr = latestCall.getCallOutcome() != null ? latestCall.getCallOutcome() : "";
+                String notesStr = latestCall.getNotes() != null && !latestCall.getNotes().isEmpty() ? " - " + latestCall.getNotes() : "";
+                String fup = latestCall.getFollowUpDate() != null ? " (Follow up: " + latestCall.getFollowUpDate().toLocalDate() + ")" : "";
+                dto.setDetails(outcomeStr + notesStr + fup);
+                dto.setActivityType("Call Logged");
+            } else if ("REMINDER".equals(bestSource) && r != null) {
+                dto.setAgent(r.getLastUpdatedBy() != null ? r.getLastUpdatedBy() : "");
+                dto.setOutcome(r.getLastCallOutcome() != null ? r.getLastCallOutcome() : "");
+                dto.setNotes(r.getNotes() != null ? r.getNotes() : "");
+                dto.setActivityDate(r.getLastReminderSentAt() != null ? r.getLastReminderSentAt().toString() : "");
+                dto.setRawDate(r.getLastReminderSentAt());
+                String outcomeStr = r.getLastCallOutcome() != null ? r.getLastCallOutcome() : "";
+                String notesStr = r.getNotes() != null && !r.getNotes().isEmpty() ? " - " + r.getNotes() : "";
+                String fup = r.getFollowUpDate() != null ? " (Follow up: " + r.getFollowUpDate().toLocalDate() + ")" : "";
+                dto.setDetails(outcomeStr + notesStr + fup);
+                dto.setActivityType("Reminder Updated");
+            } else if ("AUDIT".equals(bestSource) && latestAudit != null) {
+                dto.setAgent(latestAudit.getUpdatedBy() != null ? latestAudit.getUpdatedBy() : "");
+                String newVal = latestAudit.getNewValue() != null ? latestAudit.getNewValue() : "None";
+                String oldVal = latestAudit.getOldValue() != null ? latestAudit.getOldValue() : "None";
+                if ("targetTeam".equals(latestAudit.getFieldName())) {
+                    dto.setActivityType("Routed to Team");
+                    dto.setOutcome("Routed to " + newVal);
+                    dto.setDetails("Routed from " + oldVal + " to " + newVal);
+                } else if ("currentAssignee".equals(latestAudit.getFieldName())) {
+                    dto.setActivityType("Assigned");
+                    dto.setOutcome("Assigned to " + newVal);
+                    dto.setDetails("Assigned to " + newVal);
+                } else {
+                    dto.setActivityType("Status Update");
+                    dto.setOutcome(newVal);
+                    dto.setDetails("Changed " + latestAudit.getFieldName() + " from '" + oldVal + "' to '" + newVal + "'");
+                }
+                dto.setNotes(dto.getDetails());
+                dto.setActivityDate(latestAudit.getUpdatedAt() != null ? latestAudit.getUpdatedAt().toString() : "");
+                dto.setRawDate(latestAudit.getUpdatedAt());
+            } else {
+                // Not worked - Leave work status fields blank as requested
+                dto.setAgent("");
+                dto.setOutcome("");
+                dto.setNotes("");
+                dto.setActivityDate("");
+                dto.setRawDate(null);
+                dto.setDetails("");
+                dto.setActivityType("");
+            }
+
             reportRows.add(dto);
         }
 
-        // 2. Process Audits
-        java.util.Map<Long, Policy> policyMap = policies.stream().collect(java.util.stream.Collectors.toMap(Policy::getId, p -> p));
-        for (AuditLog a : audits) {
-            if (!a.getFieldName().equals("targetTeam") && !a.getFieldName().equals("status") && !a.getFieldName().equals("renewalStatus") && !a.getFieldName().equals("currentAssignee")) {
-                continue;
-            }
-            Policy p = policyMap.get(a.getPolicyId());
-            if (p == null) continue;
-            
-            com.insurance.renewal.dto.MonthlyActivityDTO dto = new com.insurance.renewal.dto.MonthlyActivityDTO();
-            dto.setPolicy(p);
-            
-            dto.setActivityDate(a.getUpdatedAt() != null ? a.getUpdatedAt().toString() : "");
-            dto.setRawDate(a.getUpdatedAt());
-            
-            String oldVal = a.getOldValue() != null ? a.getOldValue() : "None";
-            String newVal = a.getNewValue() != null ? a.getNewValue() : "None";
-            
-            if (a.getFieldName().equals("targetTeam")) {
-                dto.setActivityType("Routed to Team");
-                dto.setDetails("Routed from " + oldVal + " to " + newVal);
-                dto.setOutcome("Routed");
-            } else if (a.getFieldName().equals("currentAssignee")) {
-                dto.setActivityType("Assigned");
-                dto.setDetails("Assigned to " + newVal);
-                dto.setOutcome("Assigned");
-            } else {
-                dto.setActivityType("Status Update");
-                dto.setDetails("Changed " + a.getFieldName() + " from '" + oldVal + "' to '" + newVal + "'");
-                dto.setOutcome("Status Update");
-            }
-            dto.setNotes(dto.getDetails());
-            
-            dto.setAgent(a.getUpdatedBy());
-            reportRows.add(dto);
-        }
-        
-        // Sort by rawDate
-        reportRows.sort(java.util.Comparator.comparing(com.insurance.renewal.dto.MonthlyActivityDTO::getRawDate, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
         return reportRows;
     }
 

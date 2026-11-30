@@ -4146,7 +4146,7 @@ export class AdminDashboardComponent implements OnInit {
     this.apiService.getMonthlyActivityReport(year, month, this.selectedAdminBranch).subscribe({
       next: (data) => {
         if (!data || data.length === 0) {
-          this.notificationService.showErrorModal('No activity found for policies expiring in the selected month.');
+          this.notificationService.showErrorModal('No policies found expiring in the selected month.');
           return;
         }
 
@@ -4155,7 +4155,7 @@ export class AdminDashboardComponent implements OnInit {
           const c = p.customer || {};
           return {
             'Sr. No.': index + 1,
-            'FY': p.policyEndDate ? new Date(p.policyEndDate).getFullYear() : new Date().getFullYear(),
+            'FY': p.policyEndDate ? new Date(p.policyEndDate).getFullYear() : (p.expiryDate ? new Date(p.expiryDate).getFullYear() : new Date().getFullYear()),
             'Customer Name': `${c.firstName || ''} ${c.lastName || ''}`.trim(),
             'DOB': c.dob || '',
             'Contact No': c.phone || '',
