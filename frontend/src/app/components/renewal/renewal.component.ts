@@ -2347,11 +2347,7 @@ export class RenewalComponent implements OnInit {
   }
 
   canAccessPolicyActions(): boolean {
-    if (this.adminViewAs) {
-      return false;
-    }
-    const role = (this.getEffectiveRole() || '').toUpperCase().replace('ROLE_', '');
-    return role === 'RENEWER' || role === 'RENEWER_MANAGER' || role === 'ADMIN';
+    return false;
   }
 
   loadPospNames() {

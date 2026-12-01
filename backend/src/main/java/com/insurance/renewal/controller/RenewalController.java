@@ -128,8 +128,6 @@ public class RenewalController {
         return auth.getAuthorities().stream()
                 .map(a -> a.getAuthority() != null ? a.getAuthority().toUpperCase().replace("ROLE_", "").trim() : "")
                 .anyMatch(r -> r.equals("ADMIN")
-                        || r.equals("RENEWER")
-                        || r.equals("RENEWER_MANAGER")
                         || r.equals("SERVICING")
                         || r.equals("POLICY_SERVICING")
                         || r.equals("POLICY_ISSUANCE")
@@ -142,7 +140,7 @@ public class RenewalController {
                 org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         if (!canPerformPolicyActions(auth)) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Access denied. Only Admin, Renewer, Policy Servicing, and MIS can add policies."));
+                    .body(Map.of("message", "Access denied. Only Admin, Policy Servicing, and MIS can add policies."));
         }
         String agentName = auth.getName();
         if (agentName == null || agentName.equals("anonymousUser")) {
@@ -521,7 +519,7 @@ public class RenewalController {
                     org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
             if (!canPerformPolicyActions(auth)) {
                 return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
-                        .body(Map.of("message", "Access denied. Only Admin, Renewer, Policy Servicing, and MIS can record endorsements."));
+                        .body(Map.of("message", "Access denied. Only Admin, Policy Servicing, and MIS can record endorsements."));
             }
             String username = auth.getName();
             return ResponseEntity.ok(renewalService.createEndorsement(id, payload, username));
