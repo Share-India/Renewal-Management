@@ -2,33 +2,46 @@ import { NotificationService } from '../../services/notification.service';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../services/api.service';
+import { AuthService } from '../../services/auth.service';
+import { PolicyActionsModalComponent } from '../policy-actions-modal/policy-actions-modal.component';
 
 @Component({
   selector: 'app-policy-servicing',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PolicyActionsModalComponent],
   template: `
     <div class="container mt-4">
-      <div class="header-section d-flex justify-content-between align-items-center mb-4">
+      <div class="header-section d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-          <h2>Policy Servicing Dashboard</h2>
-          <p class="text-muted">Verify payment details and issue policies</p>
+          <h2 class="mb-1">Policy Servicing Dashboard</h2>
+          <p class="text-muted mb-0">Verify payment details and issue policies</p>
         </div>
-        <div class="d-flex gap-2 align-items-center">
-            <div class="input-group input-group-sm" style="width: 250px;">
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            <div class="input-group input-group-sm" style="width: 215px; height: 38px;">
                 <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control border-start-0" placeholder="Search Policy # or Customer..." [(ngModel)]="globalSearchQuery">
                 <button class="btn btn-outline-secondary border-start-0 border-top border-bottom bg-white text-muted" *ngIf="globalSearchQuery" (click)="globalSearchQuery = ''" style="border-color: #dee2e6;">
                     <i class="bi bi-x-lg"></i>
                 </button>
             </div>
-            <select [(ngModel)]="selectedBranch" (change)="onBranchChange()" class="form-select form-select-sm" style="width: auto;">
+            <select [(ngModel)]="selectedBranch" (change)="onBranchChange()" class="form-select form-select-sm text-nowrap" style="width: auto; min-width: 175px; height: 38px;">
                 <option value="">All Branches Globally</option>
                 <option *ngFor="let b of availableBranches" [value]="b">{{b}}</option>
             </select>
-            <button class="btn btn-outline-primary" (click)="onBranchChange()">
-            <i class="bi bi-arrow-clockwise"></i> Refresh
+            <button class="btn btn-outline-primary btn-sm text-nowrap px-3" style="height: 38px;" (click)="onBranchChange()">
+              <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+            </button>
+            <button *ngIf="canAccessPolicyActions()" type="button" class="btn-policy-actions" (click)="openPolicyActionsModal()" title="Fresh Policy • Renewal • Endorsement">
+              <span class="pa-icon-badge"><i class="bi bi-layers-fill"></i></span>
+              <span>Policy Actions</span>
+              <span class="pa-dots" aria-hidden="true">
+                <span class="pa-dot pa-dot-fresh"></span>
+                <span class="pa-dot pa-dot-renewal"></span>
+                <span class="pa-dot pa-dot-endorse"></span>
+              </span>
             </button>
         </div>
       </div>
@@ -543,6 +556,14 @@ import { ApiService } from '../../services/api.service';
             </div>
         </div>
     </div>
+
+    <app-policy-actions-modal
+      [show]="showPolicyActionsModal"
+      [defaultBranch]="selectedBranch"
+      [availableBranches]="availableBranches"
+      (closed)="showPolicyActionsModal = false"
+      (policyUpdated)="onBranchChange()">
+    </app-policy-actions-modal>
   `,
   styles: [`
     .header-section { 
@@ -667,11 +688,24 @@ export class PolicyServicingComponent implements OnInit {
   showHistoryModal = false;
   history: any[] = [];
   
+  // Policy Actions Modal
+  showPolicyActionsModal = false;
+
   // Filtering
   selectedBranch: string = '';
   availableBranches: string[] = [];
 
-  constructor(private apiService: ApiService, private notificationService: NotificationService) { }
+  constructor(private apiService: ApiService, private authService: AuthService, private notificationService: NotificationService) { }
+
+  canAccessPolicyActions(): boolean {
+    const role = (this.authService.getCurrentUser()?.role || '').toUpperCase().replace('ROLE_', '');
+    return role === 'SERVICING' || role === 'POLICY_SERVICING' || role === 'POLICY_ISSUANCE' || role === 'ADMIN';
+  }
+
+  openPolicyActionsModal() {
+    if (!this.canAccessPolicyActions()) return;
+    this.showPolicyActionsModal = true;
+  }
 
   ngOnInit() {
     this.apiService.getBranches().subscribe(branches => {
@@ -808,8 +842,33 @@ export class PolicyServicingComponent implements OnInit {
   }
 
   viewCallHistory(policy: any) {
-    this.apiService.getCallHistory(policy.id).subscribe(data => {
-      this.history = data;
+    forkJoin({
+      calls: this.apiService.getCallHistory(policy.id).pipe(catchError(() => of([]))),
+      endorsementRes: this.apiService.getPolicyEndorsements(policy.id).pipe(catchError(() => of({ endorsements: [] })))
+    }).subscribe(({ calls, endorsementRes }) => {
+      const endorsements = endorsementRes?.endorsements || [];
+      const endEntries = endorsements.map((end: any, idx: number) => {
+        const cleanDate = typeof end.endorsementDate === 'string' && end.endorsementDate.includes('-')
+          ? end.endorsementDate.split('T')[0].split('-').reverse().join('-')
+          : (end.endorsementDate || '-');
+        const parts = [
+          `Endorsement #${endorsements.length - idx} (Date: ${cleanDate})`,
+          `Premium: ₹${Number(end.previousPremium ?? 0).toFixed(2)} → ₹${Number(end.newPremium ?? 0).toFixed(2)}`,
+          `Amount: ₹${Number(end.previousAmount ?? 0).toFixed(2)} → ₹${Number(end.newAmount ?? 0).toFixed(2)}`
+        ];
+        if (end.remarks) parts.push(`Note: ${end.remarks}`);
+        return {
+          callOutcome: 'Endorsement',
+          callDate: end.createdAt || end.endorsementDate,
+          notes: parts.join(' | '),
+          agentName: end.createdBy || 'System'
+        };
+      });
+      this.history = [...(calls || []), ...endEntries].sort((a: any, b: any) => {
+        const ta = a.callDate ? new Date(a.callDate).getTime() : 0;
+        const tb = b.callDate ? new Date(b.callDate).getTime() : 0;
+        return tb - ta;
+      });
       this.showHistoryModal = true;
     });
   }
@@ -936,6 +995,7 @@ export class PolicyServicingComponent implements OnInit {
       case 'Late Renewed':
         return 'bg-danger';
       case 'Call Back Later':
+      case 'Endorsement':
         return 'bg-warning text-dark';
       case 'Voicemail':
         return 'bg-info text-dark';

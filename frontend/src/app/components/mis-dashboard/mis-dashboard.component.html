@@ -4,6 +4,15 @@
         <div class="d-flex align-items-center">
             <h4 class="mb-0 text-primary fw-bold">MIS Dashboard</h4>
         </div>
+        <button *ngIf="canAccessPolicyActions()" type="button" class="btn-policy-actions" (click)="openPolicyActionsModal()" title="Fresh Policy • Renewal • Endorsement">
+            <span class="pa-icon-badge"><i class="bi bi-layers-fill"></i></span>
+            <span>Policy Actions</span>
+            <span class="pa-dots" aria-hidden="true">
+                <span class="pa-dot pa-dot-fresh"></span>
+                <span class="pa-dot pa-dot-renewal"></span>
+                <span class="pa-dot pa-dot-endorse"></span>
+            </span>
+        </button>
     </header>
 
     <!-- Main Content -->
@@ -662,3 +671,11 @@
         </div>
     </div>
 </div>
+
+<app-policy-actions-modal
+    [show]="showPolicyActionsModal"
+    [defaultBranch]="selectedBranch"
+    [availableBranches]="availableBranches"
+    (closed)="showPolicyActionsModal = false"
+    (policyUpdated)="loadPolicies()">
+</app-policy-actions-modal>

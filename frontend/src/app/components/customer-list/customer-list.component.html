@@ -1018,6 +1018,49 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Endorsement History Section (shown only when policy has endorsements) -->
+            <div class="mt-4" *ngIf="policyEndorsements.length > 0">
+                <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-2 mb-3 gap-2">
+                    <h5 class="mb-0 text-dark fw-bold ps-2">
+                        <i class="bi bi-pencil-square text-warning me-2"></i>Endorsement History
+                    </h5>
+                    <span class="badge bg-warning text-dark px-2 py-1">
+                        {{ policyEndorsements.length }} Endorsement(s) | Original Base: ₹{{ policyBasePremium | number:'1.2-2' }} / ₹{{ policyBaseAmount | number:'1.2-2' }}
+                    </span>
+                </div>
+                <div class="table-responsive border rounded-3 shadow-sm">
+                    <table class="table table-sm table-striped align-middle mb-0" style="font-size: 0.85rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">#</th>
+                                <th>Endorsement Date</th>
+                                <th>Premium</th>
+                                <th>Amount</th>
+                                <th>Remarks</th>
+                                <th class="pe-3">Updated By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr *ngFor="let end of policyEndorsements; let idx = index">
+                                <td class="ps-3 fw-bold"><span class="badge bg-warning text-dark">#{{ policyEndorsements.length - idx }}</span></td>
+                                <td class="text-nowrap fw-semibold">{{ formatEndorsementDate(end.endorsementDate) }}</td>
+                                <td class="text-nowrap">
+                                    <span class="text-muted small">₹{{ (end.previousPremium ?? 0) | number:'1.2-2' }}</span> &rarr; <strong class="text-success">₹{{ (end.newPremium ?? 0) | number:'1.2-2' }}</strong>
+                                </td>
+                                <td class="text-nowrap">
+                                    <span class="text-muted small">₹{{ (end.previousAmount ?? 0) | number:'1.2-2' }}</span> &rarr; <strong class="text-dark">₹{{ (end.newAmount ?? 0) | number:'1.2-2' }}</strong>
+                                </td>
+                                <td class="text-muted small">{{ end.remarks || '-' }}</td>
+                                <td class="pe-3 text-nowrap">
+                                    <strong class="small">{{ end.createdBy }}</strong>
+                                    <div class="text-muted" style="font-size: 0.72rem;">{{ end.createdAt | date:'dd-MM-yyyy, hh:mm a' }}</div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -1281,17 +1324,17 @@
                     <div class="timeline-content">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <div class="d-flex align-items-center gap-2">
-                                <span class="badge" [ngClass]="getOutcomeClass(record.callOutcome)">{{
-                                    record.callOutcome
-                                    }}</span>
+                                <span class="badge" [ngClass]="getOutcomeClass(record.callOutcome)">
+                                    <i *ngIf="record.isEndorsement" class="bi bi-pencil-square me-1"></i>{{ record.callOutcome }}
+                                </span>
                                 <!-- Copy Customer Email Template Icon -->
-                                <button class="btn btn-sm btn-outline-secondary py-0 px-2 d-flex align-items-center"
+                                <button *ngIf="!record.isEndorsement" class="btn btn-sm btn-outline-secondary py-0 px-2 d-flex align-items-center"
                                     style="font-size: 0.75rem; border-radius: 4px;" (click)="copyEmailTemplate()"
                                     title="Copy Customer Email Template">
                                     <span class="fw-bold me-1">C</span><i class="bi bi-clipboard mt-1 mb-1"></i>
                                 </button>
                                 <!-- Copy RM Template Icon -->
-                                <button class="btn btn-sm btn-outline-info py-0 px-2 d-flex align-items-center"
+                                <button *ngIf="!record.isEndorsement" class="btn btn-sm btn-outline-info py-0 px-2 d-flex align-items-center"
                                     style="font-size: 0.75rem; border-radius: 4px;" (click)="copyRMEmailTemplate()"
                                     title="Copy RM Details Template">
                                     <span class="fw-bold me-1">R</span><i class="bi bi-clipboard mt-1 mb-1"></i>
@@ -1299,9 +1342,10 @@
                             </div>
                             <small class="text-muted">{{ record.callDate | date:'medium' }}</small>
                         </div>
-                        <div *ngIf="record.notes" class="mb-3 p-3 bg-light rounded-3 border-start border-4 border-primary shadow-sm">
+                        <div *ngIf="record.notes" class="mb-3 p-3 bg-light rounded-3 border-start border-4 shadow-sm"
+                             [ngClass]="record.isEndorsement ? 'border-warning' : 'border-primary'">
                             <div class="d-flex align-items-start gap-2">
-                                <i class="bi bi-chat-left-quote-fill text-primary opacity-50 mt-1" style="font-size: 1.1rem;"></i>
+                                <i class="bi opacity-75 mt-1" [ngClass]="record.isEndorsement ? 'bi-pencil-square text-warning' : 'bi-chat-left-quote-fill text-primary opacity-50'" style="font-size: 1.1rem;"></i>
                                 <div style="font-size: 0.95rem; color: #495057; line-height: 1.4;">{{ record.notes }}</div>
                             </div>
                         </div>

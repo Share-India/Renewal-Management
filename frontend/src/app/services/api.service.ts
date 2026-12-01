@@ -285,6 +285,14 @@ export class ApiService {
         return this.http.get<any[]>(`${this.baseUrl}/renewals/${id}/audit-logs`, { headers: this.getHeaders() });
     }
 
+    getPolicyEndorsements(policyId: number): Observable<any> {
+        return this.http.get<any>(`${this.baseUrl}/renewals/${policyId}/endorsements`, { headers: this.getHeaders() });
+    }
+
+    createPolicyEndorsement(policyId: number, payload: { endorsementDate: string; newPremium: number; newAmount: number; remarks?: string; username?: string }): Observable<any> {
+        return this.http.post<any>(`${this.baseUrl}/renewals/${policyId}/endorsements`, payload, { headers: this.getHeaders() });
+    }
+
     changePassword(data: any): Observable<any> {
         return this.http.post<any>(`${this.baseUrl}/auth/change-password`, data, { headers: this.getHeaders(), responseType: 'text' as 'json' });
     }

@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { ApiService } from '../../services/api.service';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
+import { PolicyActionsModalComponent } from '../policy-actions-modal/policy-actions-modal.component';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -13,7 +14,7 @@ import autoTable from 'jspdf-autotable';
 @Component({
   selector: 'app-mis-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PolicyActionsModalComponent],
   templateUrl: './mis-dashboard.component.html',
   styleUrl: './mis-dashboard.component.css'
 })
@@ -32,8 +33,19 @@ export class MisDashboardComponent implements OnInit {
   availableBranches: string[] = [];
 
   selectedPolicy: any = null; // For modal
+  showPolicyActionsModal: boolean = false;
 
   constructor(private apiService: ApiService, private router: Router, private http: HttpClient, public authService: AuthService, private notificationService: NotificationService) { }
+
+  canAccessPolicyActions(): boolean {
+    const role = (this.authService.getCurrentUser()?.role || '').toUpperCase().replace('ROLE_', '');
+    return role === 'MIS' || role === 'ADMIN';
+  }
+
+  openPolicyActionsModal(): void {
+    if (!this.canAccessPolicyActions()) return;
+    this.showPolicyActionsModal = true;
+  }
 
   ngOnInit(): void {
     this.apiService.getBranches().subscribe(branches => {

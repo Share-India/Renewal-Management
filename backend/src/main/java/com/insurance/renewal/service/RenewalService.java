@@ -11,6 +11,8 @@ import com.insurance.renewal.repository.CallHistoryRepository;
 import com.insurance.renewal.repository.CustomerRepository;
 import com.insurance.renewal.repository.AuditLogRepository;
 import com.insurance.renewal.entity.AuditLog;
+import com.insurance.renewal.entity.PolicyEndorsement;
+import com.insurance.renewal.repository.PolicyEndorsementRepository;
 import com.insurance.renewal.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -41,6 +43,9 @@ public class RenewalService {
 
     @Autowired
     private AuditLogRepository auditLogRepository;
+
+    @Autowired
+    private PolicyEndorsementRepository policyEndorsementRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -1288,6 +1293,22 @@ public class RenewalService {
 
             // Fetch customer policies
             List<Policy> policies = policyRepository.findPoliciesByCustomerId(customer.getId());
+            Map<Long, Long> endorsementCountMap = new HashMap<>();
+            if (!policies.isEmpty()) {
+                List<Long> pIds = new java.util.ArrayList<>();
+                for (Policy p : policies) {
+                    if (p.getId() != null) pIds.add(p.getId());
+                }
+                if (!pIds.isEmpty()) {
+                    try {
+                        for (Object[] row : policyEndorsementRepository.countByPolicyIdIn(pIds)) {
+                            if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                                endorsementCountMap.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
             List<Map<String, Object>> policySummaries = new java.util.ArrayList<>();
             for (Policy p : policies) {
                 Map<String, Object> pMap = new java.util.LinkedHashMap<>();
@@ -1310,6 +1331,7 @@ public class RenewalService {
                 pMap.put("vehicleRegNo", p.getVehicleRegNo());
                 pMap.put("vehicleModel", p.getVehicleModel());
                 pMap.put("businessType", p.getBusinessType());
+                pMap.put("endorsementCount", endorsementCountMap.getOrDefault(p.getId(), 0L));
                 policySummaries.add(pMap);
             }
             cMap.put("policies", policySummaries);
@@ -2350,8 +2372,9 @@ public class RenewalService {
 
     @org.springframework.transaction.annotation.Transactional
     public void deletePolicy(Long policyId) {
-        // 1. Delete Call History first (due to foreign key constraint)
+        // 1. Delete Call History and Endorsements first
         callHistoryRepository.deleteByPolicyId(policyId);
+        policyEndorsementRepository.deleteByPolicyId(policyId);
 
         // 2. Delete Policy (Reminder will be deleted automatically due to
         // CascadeType.ALL)
@@ -2360,6 +2383,128 @@ public class RenewalService {
 
     public List<AuditLog> getAuditLogs(Long policyId) {
         return auditLogRepository.findByPolicyIdOrderByUpdatedAtDesc(policyId);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Map<String, Object> getPolicyEndorsements(Long policyId) {
+        Policy policy = policyRepository.findById(policyId)
+                .orElseThrow(() -> new IllegalArgumentException("Policy not found: " + policyId));
+
+        List<PolicyEndorsement> endorsements = policyEndorsementRepository.findByPolicyIdOrderByCreatedAtDescIdDesc(policyId);
+
+        java.math.BigDecimal basePremium = policy.getDuePremium();
+        java.math.BigDecimal baseAmount = policy.getAmount();
+        if (endorsements != null && !endorsements.isEmpty()) {
+            PolicyEndorsement firstEndorsement = endorsements.get(endorsements.size() - 1);
+            basePremium = firstEndorsement.getPreviousPremium();
+            baseAmount = firstEndorsement.getPreviousAmount();
+        }
+
+        Map<String, Object> response = new java.util.LinkedHashMap<>();
+        response.put("policy", policy);
+        response.put("basePremium", basePremium != null ? basePremium : java.math.BigDecimal.ZERO);
+        response.put("baseAmount", baseAmount != null ? baseAmount : java.math.BigDecimal.ZERO);
+        response.put("currentPremium", policy.getDuePremium() != null ? policy.getDuePremium() : java.math.BigDecimal.ZERO);
+        response.put("currentAmount", policy.getAmount() != null ? policy.getAmount() : java.math.BigDecimal.ZERO);
+        response.put("endorsementCount", endorsements != null ? endorsements.size() : 0);
+        response.put("endorsements", endorsements != null ? endorsements : java.util.Collections.emptyList());
+        return response;
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> createEndorsement(Long policyId, Map<String, Object> payload, String authenticatedUsername) {
+        Policy policy = policyRepository.findById(policyId)
+                .orElseThrow(() -> new IllegalArgumentException("Policy not found: " + policyId));
+
+        if (payload == null) {
+            throw new IllegalArgumentException("Endorsement details are required.");
+        }
+
+        Object dateObj = payload.get("endorsementDate");
+        if (dateObj == null || dateObj.toString().trim().isEmpty()) {
+            throw new IllegalArgumentException("Endorsement date is required.");
+        }
+        LocalDate endorsementDate;
+        try {
+            endorsementDate = LocalDate.parse(dateObj.toString().trim());
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid endorsement date format. Expected YYYY-MM-DD.");
+        }
+
+        java.math.BigDecimal newPremium = parseBigDecimalField(payload.get("newPremium"), "Updated Premium");
+        java.math.BigDecimal newAmount = parseBigDecimalField(payload.get("newAmount"), "Updated Amount");
+
+        if (newPremium.compareTo(java.math.BigDecimal.ZERO) < 0 || newAmount.compareTo(java.math.BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Premium and Amount cannot be negative.");
+        }
+
+        String remarks = payload.get("remarks") != null ? payload.get("remarks").toString().trim() : null;
+        if (remarks != null && remarks.isEmpty()) {
+            remarks = null;
+        }
+
+        String actor = authenticatedUsername;
+        if (actor == null || actor.trim().isEmpty() || "anonymousUser".equalsIgnoreCase(actor.trim())) {
+            Object fallbackUser = payload.get("username");
+            actor = (fallbackUser != null && !fallbackUser.toString().trim().isEmpty())
+                    ? fallbackUser.toString().trim()
+                    : "System";
+        } else {
+            actor = actor.trim();
+        }
+
+        java.math.BigDecimal oldPremium = policy.getDuePremium();
+        java.math.BigDecimal oldAmount = policy.getAmount();
+
+        PolicyEndorsement endorsement = new PolicyEndorsement();
+        endorsement.setPolicyId(policy.getId());
+        endorsement.setEndorsementDate(endorsementDate);
+        endorsement.setPreviousPremium(oldPremium);
+        endorsement.setNewPremium(newPremium);
+        endorsement.setPreviousAmount(oldAmount);
+        endorsement.setNewAmount(newAmount);
+        endorsement.setRemarks(remarks);
+        endorsement.setCreatedBy(actor);
+        endorsement.setCreatedAt(java.time.LocalDateTime.now());
+        PolicyEndorsement savedEndorsement = policyEndorsementRepository.save(endorsement);
+
+        // Update Policy with latest endorsed Premium & Amount so it reflects across the entire system
+        policy.setDuePremium(newPremium);
+        policy.setAmount(newAmount);
+        if (policy.getNetPremium() != null) {
+            policy.setNetPremium(newPremium);
+        }
+        policyRepository.save(policy);
+
+        // Record in Audit History with username
+        String formattedDate = endorsementDate.format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+        String oldSummary = "Premium: " + formatCurrencyValue(oldPremium) + " | Amount: " + formatCurrencyValue(oldAmount);
+        String newSummary = "Premium: " + formatCurrencyValue(newPremium) + " | Amount: " + formatCurrencyValue(newAmount)
+                + " | Date: " + formattedDate
+                + (remarks != null ? " | Note: " + remarks : "");
+        logChange(policy.getId(), "Endorsement", oldSummary, newSummary, actor);
+
+        Map<String, Object> result = getPolicyEndorsements(policy.getId());
+        result.put("latestEndorsement", savedEndorsement);
+        return result;
+    }
+
+    private java.math.BigDecimal parseBigDecimalField(Object raw, String fieldLabel) {
+        if (raw == null || raw.toString().trim().isEmpty()) {
+            throw new IllegalArgumentException(fieldLabel + " is required.");
+        }
+        try {
+            return new java.math.BigDecimal(raw.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid numeric value for " + fieldLabel + ".");
+        }
+    }
+
+    private String formatCurrencyValue(java.math.BigDecimal value) {
+        if (value == null) {
+            return "Rs. 0.00";
+        }
+        return "Rs. " + value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 
     private void logChange(Long policyId, String fieldName, String oldValue, String newValue, String updatedBy) {

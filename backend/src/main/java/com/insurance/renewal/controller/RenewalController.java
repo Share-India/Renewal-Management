@@ -117,12 +117,34 @@ public class RenewalController {
     @Autowired
     private com.insurance.renewal.service.ExcelUploadService excelUploadService;
 
-    @PostMapping("/policies")
-    public ResponseEntity<Policy> createPolicy(@RequestBody Policy policy) {
-        // Get current user
-        String agentName = org.springframework.security.core.context.SecurityContextHolder .getContext()
-                .getAuthentication().getName();
+    private boolean canPerformPolicyActions(org.springframework.security.core.Authentication auth) {
+        if (auth == null || !auth.isAuthenticated()) {
+            return false;
+        }
+        String name = auth.getName();
+        if (name == null || "anonymousUser".equalsIgnoreCase(name)) {
+            return false;
+        }
+        return auth.getAuthorities().stream()
+                .map(a -> a.getAuthority() != null ? a.getAuthority().toUpperCase().replace("ROLE_", "").trim() : "")
+                .anyMatch(r -> r.equals("ADMIN")
+                        || r.equals("RENEWER")
+                        || r.equals("RENEWER_MANAGER")
+                        || r.equals("SERVICING")
+                        || r.equals("POLICY_SERVICING")
+                        || r.equals("POLICY_ISSUANCE")
+                        || r.equals("MIS"));
+    }
 
+    @PostMapping("/policies")
+    public ResponseEntity<?> createPolicy(@RequestBody Policy policy) {
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (!canPerformPolicyActions(auth)) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Access denied. Only Admin, Renewer, Policy Servicing, and MIS can add policies."));
+        }
+        String agentName = auth.getName();
         if (agentName == null || agentName.equals("anonymousUser")) {
             agentName = "System Admin";
         }
@@ -477,6 +499,37 @@ public class RenewalController {
     @GetMapping("/{id}/audit-logs")
     public ResponseEntity<List<AuditLog>> getAuditLogs(@PathVariable("id") Long id) {
         return ResponseEntity.ok(renewalService.getAuditLogs(id));
+    }
+
+    @GetMapping("/{id}/endorsements")
+    public ResponseEntity<?> getPolicyEndorsements(@PathVariable("id") Long id) {
+        try {
+            return ResponseEntity.ok(renewalService.getPolicyEndorsements(id));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of("message", "Failed to fetch endorsements: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/endorsements")
+    public ResponseEntity<?> createPolicyEndorsement(
+            @PathVariable("id") Long id,
+            @RequestBody Map<String, Object> payload) {
+        try {
+            org.springframework.security.core.Authentication auth =
+                    org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            if (!canPerformPolicyActions(auth)) {
+                return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                        .body(Map.of("message", "Access denied. Only Admin, Renewer, Policy Servicing, and MIS can record endorsements."));
+            }
+            String username = auth.getName();
+            return ResponseEntity.ok(renewalService.createEndorsement(id, payload, username));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of("message", "Failed to save endorsement: " + e.getMessage()));
+        }
     }
 
     @GetMapping("/returned-to-renewer")

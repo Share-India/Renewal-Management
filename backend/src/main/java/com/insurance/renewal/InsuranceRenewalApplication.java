@@ -238,6 +238,30 @@ public class InsuranceRenewalApplication {
 				} catch (Exception ex) {
 					logger.warn("Could not check/update policy_documents table: {}", ex.getMessage());
 				}
+
+				// 8. Ensure policy_endorsements table exists on local & AWS/production
+				try {
+					logger.info("Checking database schema for policy_endorsements table...");
+					jdbcTemplate.execute(
+						"CREATE TABLE IF NOT EXISTS policy_endorsements (" +
+						"    id BIGINT AUTO_INCREMENT PRIMARY KEY," +
+						"    policy_id BIGINT NOT NULL," +
+						"    endorsement_date DATE NOT NULL," +
+						"    previous_premium DECIMAL(15, 2) NULL," +
+						"    new_premium DECIMAL(15, 2) NOT NULL," +
+						"    previous_amount DECIMAL(15, 2) NULL," +
+						"    new_amount DECIMAL(15, 2) NOT NULL," +
+						"    remarks TEXT NULL," +
+						"    created_by VARCHAR(150) NOT NULL," +
+						"    created_at DATETIME(6) NOT NULL," +
+						"    INDEX idx_endorsement_policy_id (policy_id)," +
+						"    INDEX idx_endorsement_date (endorsement_date)" +
+						") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+					);
+					logger.info("Successfully checked policy_endorsements schema.");
+				} catch (Exception ex) {
+					logger.warn("Could not check/update policy_endorsements table: {}", ex.getMessage());
+				}
 			} catch (Exception e) {
 				logger.error("Error during customer_code schema update/migration: {}", e.getMessage(), e);
 			}

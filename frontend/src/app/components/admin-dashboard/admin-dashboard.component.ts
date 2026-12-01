@@ -40,8 +40,14 @@ import * as XLSX from 'xlsx';
             <button *ngIf="!isRmRole() && !isPospRole()" class="btn btn-outline-secondary btn-branch shadow-sm px-3" (click)="openBranchModal()">
               <i class="bi bi-diagram-3-fill me-2 text-primary"></i> Manage
             </button>
-            <button class="btn btn-primary shadow-sm px-4" (click)="openRenewalModal()">
-              <i class="bi bi-plus-circle me-2"></i> Add / Edit Policy
+            <button *ngIf="isAdmin()" type="button" class="btn-policy-actions" (click)="openRenewalModal()" title="Fresh Policy • Renewal • Endorsement">
+              <span class="pa-icon-badge"><i class="bi bi-layers-fill"></i></span>
+              <span>Policy Actions</span>
+              <span class="pa-dots" aria-hidden="true">
+                <span class="pa-dot pa-dot-fresh"></span>
+                <span class="pa-dot pa-dot-renewal"></span>
+                <span class="pa-dot pa-dot-endorse"></span>
+              </span>
             </button>
           </div>
           <div class="d-flex gap-2 justify-content-end w-100 mt-2">
@@ -383,7 +389,12 @@ import * as XLSX from 'xlsx';
                         <tbody>
                             <tr *ngFor="let log of auditLogs">
                                 <td>{{ log.updatedAt | date:'medium' }}</td>
-                                <td>{{ log.fieldName }}</td>
+                                <td>
+                                  <span *ngIf="log.fieldName === 'Endorsement'" class="badge bg-warning text-dark">
+                                    <i class="bi bi-pencil-square me-1"></i>Endorsement
+                                  </span>
+                                  <span *ngIf="log.fieldName !== 'Endorsement'">{{ log.fieldName }}</span>
+                                </td>
                                 <td class="text-muted"><small>{{ log.oldValue || '-' }}</small></td>
                                 <td class="text-success"><small>{{ log.newValue || '-' }}</small></td>
                                 <td>{{ log.updatedBy }}</td>
@@ -870,6 +881,43 @@ import * as XLSX from 'xlsx';
                     </div>
                 </div>
             </div>
+            <!-- Endorsement History Section (shown only when policy has endorsements) -->
+            <div *ngIf="!viewHistoryMode && viewPolicyEndorsements.length > 0" class="mt-4 pt-3 border-top">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-pencil-square text-warning me-2"></i>Endorsement History
+                    </h6>
+                    <span class="badge bg-warning text-dark">{{ viewPolicyEndorsements.length }} Endorsement(s) | Base: ₹{{ viewPolicyBasePremium | number:'1.2-2' }} / ₹{{ viewPolicyBaseAmount | number:'1.2-2' }}</span>
+                </div>
+                <div class="table-responsive border rounded-3">
+                    <table class="table table-sm table-striped align-middle mb-0" style="font-size: 0.82rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-2">#</th>
+                                <th>Date</th>
+                                <th>Premium</th>
+                                <th>Amount</th>
+                                <th>Remarks</th>
+                                <th class="pe-2">Updated By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr *ngFor="let end of viewPolicyEndorsements; let idx = index">
+                                <td class="ps-2 fw-bold">#{{ viewPolicyEndorsements.length - idx }}</td>
+                                <td class="text-nowrap">{{ formatEndorsementDate(end.endorsementDate) }}</td>
+                                <td class="text-nowrap">
+                                    <span class="text-muted">₹{{ (end.previousPremium ?? 0) | number:'1.2-2' }}</span> &rarr; <strong class="text-success">₹{{ (end.newPremium ?? 0) | number:'1.2-2' }}</strong>
+                                </td>
+                                <td class="text-nowrap">
+                                    <span class="text-muted">₹{{ (end.previousAmount ?? 0) | number:'1.2-2' }}</span> &rarr; <strong class="text-dark">₹{{ (end.newAmount ?? 0) | number:'1.2-2' }}</strong>
+                                </td>
+                                <td class="text-muted">{{ end.remarks || '-' }}</td>
+                                <td class="pe-2 text-nowrap"><strong>{{ end.createdBy }}</strong></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
         <div class="modal-footer">
             <button type="button" class="btn btn-secondary" (click)="closeViewModal()">Close</button>
@@ -890,10 +938,14 @@ import * as XLSX from 'xlsx';
                 <i class="bi bi-file-earmark-plus-fill fs-5"></i>
               </span>
               <div>
-                <h4 class="mb-0 fw-bold text-dark">{{ selectedRenewalPolicy ? 'Edit Policy Details' : 'Add / Edit Policy' }}</h4>
+                <h4 class="mb-0 fw-bold text-dark">
+                  {{ selectedRenewalPolicy ? 'Edit Policy Details' : (selectedSection === 'Endorsement' ? 'Policy Endorsement' : 'Policy Actions') }}
+                </h4>
                 <small class="text-muted" *ngIf="!selectedRenewalPolicy">
                   <span *ngIf="renewalModalStep === 'section'">Step 1: Choose Policy Category</span>
                   <span *ngIf="renewalModalStep === 'renewal-search'">Step 2: Search & Select Customer</span>
+                  <span *ngIf="renewalModalStep === 'endorsement-search'">Step 2: Search & Select Customer / Policy for Endorsement</span>
+                  <span *ngIf="renewalModalStep === 'endorsement-form'">Step 3: Record Policy Endorsement & History</span>
                   <span *ngIf="renewalModalStep === 'type'">Step {{ selectedSection === 'Renewal' ? '3' : '2' }}: Choose Insurance Type</span>
                   <span *ngIf="renewalModalStep === 'form'">Step {{ selectedSection === 'Renewal' ? '4' : '3' }}: Fill Policy & Customer Details</span>
                 </small>
@@ -956,27 +1008,516 @@ import * as XLSX from 'xlsx';
                     </div>
                     <h5 class="fw-bold mb-1 text-dark">Endorsement</h5>
                     <span class="badge bg-warning bg-opacity-10 text-dark mb-2">Policy Alteration</span>
-                    <p class="text-muted small mb-0">Record policy endorsement, premium change, or nominee alterations.</p>
+                    <p class="text-muted small mb-0">Search policy or customer, update premium & amount with date, and track all endorsements.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP: ENDORSEMENT CUSTOMER / POLICY SEARCH -->
+            <div *ngIf="renewalModalStep === 'endorsement-search' && !selectedRenewalPolicy">
+
+              <!-- Case 1: Searching / Picking a Customer -->
+              <div *ngIf="!selectedEndorsementCustomer">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+                  <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-warning bg-opacity-10 text-warning p-2 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                      <i class="bi bi-pencil-square fs-4"></i>
+                    </div>
+                    <div>
+                      <div class="d-flex align-items-center gap-2">
+                        <h5 class="fw-bold text-dark mb-0">Find Policy / Customer for Endorsement</h5>
+                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1 small fw-semibold">Step 2 of 3</span>
+                      </div>
+                      <p class="text-muted small mb-0 mt-1">Search by <strong>Policy Number</strong>, <strong>Customer Code</strong>, or <strong>Customer Name</strong></p>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Spotlight Search Bar Card -->
+                <div class="card border-0 p-4 mb-4 shadow-sm" style="background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border: 1.5px solid #fde68a !important; border-radius: 14px;">
+                  <div class="input-group input-group-lg shadow-sm rounded-3 overflow-hidden border bg-white">
+                    <span class="input-group-text bg-white border-0 ps-3 pe-2 text-warning">
+                      <i class="bi bi-search fs-5"></i>
+                    </span>
+                    <input type="text"
+                           class="form-control border-0 py-3 ps-1"
+                           style="font-size: 0.98rem; box-shadow: none;"
+                           placeholder="Type Policy Number, Customer Code, or Customer Name..."
+                           [(ngModel)]="endorsementSearchQuery"
+                           (keyup.enter)="searchEndorsementCustomer()"
+                           autofocus>
+                    <button class="btn btn-outline-light text-muted border-0 bg-white px-3"
+                            type="button"
+                            *ngIf="endorsementSearchQuery"
+                            (click)="clearEndorsementSearch()"
+                            title="Clear search">
+                      <i class="bi bi-x-circle-fill"></i>
+                    </button>
+                    <button class="btn btn-warning text-dark px-4 fw-bold d-flex align-items-center gap-2 shadow-none"
+                            type="button"
+                            style="min-width: 130px; justify-content: center; border: none;"
+                            (click)="searchEndorsementCustomer()"
+                            [disabled]="searchingEndorsementCustomers || !endorsementSearchQuery.trim()">
+                      <span *ngIf="searchingEndorsementCustomers" class="spinner-border spinner-border-sm"></span>
+                      <i *ngIf="!searchingEndorsementCustomers" class="bi bi-search"></i>
+                      <span>{{ searchingEndorsementCustomers ? 'Searching...' : 'Search' }}</span>
+                    </button>
+                  </div>
+
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top border-warning border-opacity-25">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                      <span class="text-muted small fw-semibold"><i class="bi bi-search text-warning me-1"></i>Search by:</span>
+                      <span class="badge bg-white text-secondary border py-1 px-2 rounded-pill small shadow-xs">
+                        <i class="bi bi-file-earmark-text text-info me-1"></i> Policy Number
+                      </span>
+                      <span class="badge bg-white text-secondary border py-1 px-2 rounded-pill small shadow-xs">
+                        <i class="bi bi-person-badge text-success me-1"></i> Customer Code
+                      </span>
+                      <span class="badge bg-white text-secondary border py-1 px-2 rounded-pill small shadow-xs">
+                        <i class="bi bi-person text-primary me-1"></i> Customer Name
+                      </span>
+                    </div>
+                    <small class="text-muted">
+                      <i class="bi bi-clock-history text-warning me-1"></i> Click a customer to view all policies and record endorsements
+                    </small>
+                  </div>
+                </div>
+
+                <!-- Empty State Guidance -->
+                <div *ngIf="!hasSearchedEndorsementCustomer && !searchingEndorsementCustomers" class="py-2">
+                  <div class="text-center text-muted small fw-bold text-uppercase tracking-wider mb-3">
+                    <i class="bi bi-compass me-1 text-warning"></i> 3 Ways to Locate a Policy for Endorsement
+                  </div>
+                  <div class="row g-3">
+                    <div class="col-md-4">
+                      <div class="card h-100 border-0 p-3 rounded-3 shadow-xs" style="background: #ffffff; border: 1px solid #e2e8f0 !important; border-top: 3px solid #f59e0b !important;">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                          <div class="rounded-circle bg-warning bg-opacity-10 text-warning p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                            <i class="bi bi-file-earmark-medical-fill fs-5"></i>
+                          </div>
+                          <div>
+                            <h6 class="fw-bold mb-0 text-dark">By Policy Number</h6>
+                            <small class="text-warning fw-medium">Direct Policy Lookup</small>
+                          </div>
+                        </div>
+                        <p class="text-muted small mb-0 mt-2">
+                          Enter a full or partial policy number to locate the customer and highlight the matching policy for endorsement.
+                        </p>
+                      </div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="card h-100 border-0 p-3 rounded-3 shadow-xs" style="background: #ffffff; border: 1px solid #e2e8f0 !important; border-top: 3px solid #2563eb !important;">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                          <div class="rounded-circle bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                            <i class="bi bi-person-badge-fill fs-5"></i>
+                          </div>
+                          <div>
+                            <h6 class="fw-bold mb-0 text-dark">By Customer Code</h6>
+                            <small class="text-primary fw-medium">Full Portfolio View</small>
+                          </div>
+                        </div>
+                        <p class="text-muted small mb-0 mt-2">
+                          Enter the customer code (e.g. <code class="text-primary fw-bold">SIIBPL10001</code>) to see total policy count and select a policy.
+                        </p>
+                      </div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="card h-100 border-0 p-3 rounded-3 shadow-xs" style="background: #ffffff; border: 1px solid #e2e8f0 !important; border-top: 3px solid #10b981 !important;">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                          <div class="rounded-circle bg-success bg-opacity-10 text-success p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                            <i class="bi bi-people-fill fs-5"></i>
+                          </div>
+                          <div>
+                            <h6 class="fw-bold mb-0 text-dark">By Customer Name</h6>
+                            <small class="text-success fw-medium">Multiple Match List</small>
+                          </div>
+                        </div>
+                        <p class="text-muted small mb-0 mt-2">
+                          Type a customer's name to see matching clients with their policy counts, then click to view all individual policies.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Loading Indicator -->
+                <div *ngIf="searchingEndorsementCustomers" class="text-center py-5">
+                  <div class="spinner-border text-warning mb-2" role="status"></div>
+                  <div class="text-muted small">Searching customers & policies...</div>
+                </div>
+
+                <!-- No Results -->
+                <div *ngIf="hasSearchedEndorsementCustomer && !searchingEndorsementCustomers && endorsementSearchResults.length === 0" class="alert alert-warning border-0 shadow-sm text-center py-4 my-3 rounded-3">
+                  <i class="bi bi-exclamation-triangle-fill fs-3 text-warning d-block mb-2"></i>
+                  <h6 class="fw-bold mb-1">No Matching Customers or Policies Found</h6>
+                  <p class="text-muted small mb-0">No record found for "<strong>{{ endorsementSearchQuery }}</strong>". Please try another Policy Number, Customer Code, or Name.</p>
+                </div>
+
+                <!-- Matching Customers List (Shows basic details & total policy count) -->
+                <div *ngIf="!searchingEndorsementCustomers && endorsementSearchResults.length > 0" class="mb-3">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small fw-bold text-dark text-uppercase tracking-wider">
+                      <i class="bi bi-people text-warning me-1"></i> Matching Customers ({{ endorsementSearchResults.length }})
+                    </span>
+                    <span class="small text-muted">Click on a customer to view all individual policies</span>
+                  </div>
+                  <div class="list-group shadow-sm mb-3" style="max-height: 380px; overflow-y: auto; border-radius: 12px; border: 1px solid #e2e8f0;">
+                    <button type="button"
+                            *ngFor="let cust of endorsementSearchResults"
+                            class="list-group-item list-group-item-action d-flex justify-content-between align-items-center p-3 border-bottom"
+                            style="transition: background-color 0.15s ease;"
+                            (click)="selectCustomerForEndorsement(cust)">
+                      <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle bg-warning bg-opacity-10 text-warning fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px; font-size: 1rem;">
+                          {{ (cust.fullName || 'C')[0] | uppercase }}
+                        </div>
+                        <div>
+                          <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                            <span class="badge bg-dark text-white fw-bold px-2 py-1" style="letter-spacing: 0.3px;">{{ cust.customerCode }}</span>
+                            <strong class="text-dark fs-6">{{ cust.fullName }}</strong>
+                            <span *ngIf="getMatchedPolicyNumberForEndorsement(cust)" class="badge bg-warning text-dark px-2 py-1" style="font-size: 0.72rem;">
+                              <i class="bi bi-check2-circle me-1"></i>Matched Policy: {{ getMatchedPolicyNumberForEndorsement(cust) }}
+                            </span>
+                          </div>
+                          <div class="small text-muted d-flex flex-wrap gap-3">
+                            <span *ngIf="cust.phone"><i class="bi bi-telephone text-secondary me-1"></i>{{ cust.phone }}</span>
+                            <span *ngIf="cust.email"><i class="bi bi-envelope text-secondary me-1"></i>{{ cust.email }}</span>
+                            <span *ngIf="cust.city"><i class="bi bi-geo-alt text-secondary me-1"></i>{{ cust.city }}<span *ngIf="cust.state">, {{ cust.state }}</span></span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="text-end flex-shrink-0 ms-3">
+                        <span class="badge bg-warning bg-opacity-10 text-dark border border-warning px-3 py-2 fs-6 mb-1 d-inline-block fw-bold shadow-xs">
+                          <i class="bi bi-shield-check text-warning me-1"></i>{{ cust.policyCount }} Policies
+                        </span>
+                        <div class="small text-warning fw-semibold mt-1" style="color: #b45309 !important;">
+                          View Individual Policies <i class="bi bi-arrow-right ms-1"></i>
+                        </div>
+                      </div>
+                    </button>
                   </div>
                 </div>
               </div>
 
-              <!-- Notice for Endorsement -->
-              <div *ngIf="selectedSection === 'Endorsement'" class="alert alert-warning border-0 shadow-sm d-flex align-items-center justify-content-between p-3 mt-3">
-                <div class="d-flex align-items-center gap-3">
-                  <i class="bi bi-info-circle-fill fs-4 text-warning"></i>
-                  <div>
-                    <strong class="d-block text-dark">Endorsement Section</strong>
-                    <span class="small text-muted">Endorsement alteration workflow is coming soon. Please select <strong>Fresh</strong> or <strong>Renewal</strong> to continue.</span>
+              <!-- Case 2: Customer Selected -> FULL EXPANDED VIEW OF ALL INDIVIDUAL POLICIES -->
+              <div *ngIf="selectedEndorsementCustomer">
+                <!-- Customer Details Header Card -->
+                <div class="card border border-warning border-opacity-50 bg-warning bg-opacity-10 p-3 mb-3 shadow-sm rounded-3">
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                      <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-dark fs-6 fw-bold px-2 py-1">{{ selectedEndorsementCustomer.customerCode }}</span>
+                        <h5 class="fw-bold mb-0 text-dark">{{ selectedEndorsementCustomer.fullName }}</h5>
+                        <span class="badge bg-warning text-dark"><i class="bi bi-check-circle-fill me-1"></i> Selected</span>
+                      </div>
+                      <div class="small text-muted d-flex flex-wrap gap-3">
+                        <span *ngIf="selectedEndorsementCustomer.phone"><i class="bi bi-telephone me-1"></i>{{ selectedEndorsementCustomer.phone }}</span>
+                        <span *ngIf="selectedEndorsementCustomer.email"><i class="bi bi-envelope me-1"></i>{{ selectedEndorsementCustomer.email }}</span>
+                        <span *ngIf="selectedEndorsementCustomer.city"><i class="bi bi-geo-alt me-1"></i>{{ selectedEndorsementCustomer.city }}<span *ngIf="selectedEndorsementCustomer.state">, {{ selectedEndorsementCustomer.state }}</span></span>
+                      </div>
+                    </div>
+                    <div>
+                      <button class="btn btn-outline-secondary btn-sm bg-white" (click)="selectedEndorsementCustomer = null; endorsementPolicyFilterTerm = ''">
+                        <i class="bi bi-arrow-left me-1"></i> Pick Another Customer
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <div class="d-flex gap-2">
-                  <button class="btn btn-sm btn-primary text-nowrap" (click)="selectSection('Fresh')">
-                    Fresh Entry
-                  </button>
-                  <button class="btn btn-sm btn-success text-nowrap" (click)="selectSection('Renewal')">
-                    Renewal Entry
-                  </button>
+
+                <!-- Individual Policies Table -->
+                <div class="card border shadow-sm rounded-3 mb-3">
+                  <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center py-2 px-3 border-bottom gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                      <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-collection-fill text-warning me-2"></i>Individual Policies for {{ selectedEndorsementCustomer.fullName }}</h6>
+                      <span class="badge bg-warning text-dark rounded-pill fs-6 px-2 py-1">{{ selectedEndorsementCustomer.policies?.length || 0 }} Total Policies</span>
+                    </div>
+                    <div class="input-group input-group-sm" style="width: 240px;">
+                      <span class="input-group-text bg-light border-end-0"><i class="bi bi-filter"></i></span>
+                      <input type="text" class="form-control border-start-0" placeholder="Filter policies..." [(ngModel)]="endorsementPolicyFilterTerm">
+                    </div>
+                  </div>
+                  <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                      <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.8rem; width: 100%;">
+                        <thead class="table-light sticky-top shadow-sm" style="z-index: 2;">
+                          <tr class="text-secondary small fw-bold">
+                            <th class="ps-2 text-nowrap" style="width: 32px;">#</th>
+                            <th class="text-nowrap">Policy No.</th>
+                            <th class="text-nowrap">Type</th>
+                            <th class="text-nowrap">Insurer</th>
+                            <th class="text-nowrap">Product</th>
+                            <th class="text-nowrap">Expiry</th>
+                            <th class="text-nowrap">Premium</th>
+                            <th class="text-nowrap">Amount</th>
+                            <th class="text-nowrap">Status</th>
+                            <th class="text-end pe-2 text-nowrap">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr *ngFor="let p of filteredEndorsementCustomerPolicies; let idx = index"
+                              [class.table-warning]="isEndorsementQueryMatchPolicy(p)"
+                              class="cursor-pointer"
+                              (click)="selectPolicyForEndorsement(p)">
+                            <td class="ps-2 text-muted text-nowrap">{{ idx + 1 }}</td>
+                            <td class="fw-bold text-dark text-nowrap" style="max-width: 175px;" [title]="p.policyNumber || ''">
+                              <span class="d-inline-block text-truncate align-middle" style="max-width: 145px;">{{ p.policyNumber }}</span>
+                              <span *ngIf="isEndorsementQueryMatchPolicy(p)" class="badge bg-warning text-dark ms-1" style="font-size: 0.62rem;">MATCH</span>
+                              <span *ngIf="p.endorsementCount > 0" class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size: 0.62rem;">
+                                {{ p.endorsementCount }} End.
+                              </span>
+                            </td>
+                            <td class="text-nowrap"><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ p.type || '-' }}</span></td>
+                            <td class="text-truncate fw-medium text-dark" style="max-width: 135px;" [title]="p.insuranceName || ''">{{ p.insuranceName || '-' }}</td>
+                            <td class="text-truncate text-muted" style="max-width: 125px;" [title]="p.productName || ''">{{ p.productName || '-' }}</td>
+                            <td class="text-nowrap">{{ formatEndorsementDate(p.expiryDate || p.policyEndDate) }}</td>
+                            <td class="fw-semibold text-success text-nowrap">₹{{ (p.duePremium ?? 0) | number:'1.2-2' }}</td>
+                            <td class="fw-semibold text-dark text-nowrap">₹{{ (p.amount ?? 0) | number:'1.2-2' }}</td>
+                            <td class="text-nowrap">
+                              <span class="badge" [ngClass]="p.status === 'EXPIRED' ? 'bg-danger' : (p.status === 'RENEWED' ? 'bg-success' : 'bg-info')">
+                                {{ p.status || 'ACTIVE' }}
+                              </span>
+                            </td>
+                            <td class="text-end pe-2 text-nowrap" (click)="$event.stopPropagation()">
+                              <button class="btn btn-xs btn-warning text-dark py-0 px-2 fw-bold shadow-xs" (click)="selectPolicyForEndorsement(p)" title="Select policy for endorsement">
+                                <i class="bi bi-pencil-square me-1"></i>Endorse
+                              </button>
+                            </td>
+                          </tr>
+                          <tr *ngIf="filteredEndorsementCustomerPolicies.length === 0">
+                            <td colspan="10" class="text-center text-muted py-4">No policies found matching filter.</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP: ENDORSEMENT FORM & PREVIOUS ENDORSEMENTS HISTORY -->
+            <div *ngIf="renewalModalStep === 'endorsement-form' && selectedEndorsementPolicy">
+              <!-- Success Banner -->
+              <div *ngIf="endorsementSuccessMessage" class="alert alert-success border-0 shadow-sm d-flex justify-content-between align-items-center p-3 mb-3 rounded-3">
+                <div class="d-flex align-items-center gap-3">
+                  <i class="bi bi-check-circle-fill fs-4 text-success"></i>
+                  <div>
+                    <strong class="d-block text-dark">{{ endorsementSuccessMessage }}</strong>
+                    <span class="small text-muted">Latest Premium & Amount have been updated across the entire system and logged in Policy History.</span>
+                  </div>
+                </div>
+                <button type="button" class="btn-close" (click)="endorsementSuccessMessage = ''"></button>
+              </div>
+
+              <!-- Loading Indicator -->
+              <div *ngIf="loadingEndorsements" class="text-center py-5">
+                <div class="spinner-border text-warning mb-2" role="status"></div>
+                <div class="text-muted small">Loading policy details and previous endorsements...</div>
+              </div>
+
+              <div *ngIf="!loadingEndorsements">
+                <!-- Policy Overview & Financial Summary Strip -->
+                <div class="card border shadow-sm rounded-3 mb-3 overflow-hidden">
+                  <div class="card-header bg-light py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                      <span class="badge bg-dark px-2 py-1">{{ selectedEndorsementPolicy.customerCode || selectedEndorsementCustomer?.customerCode }}</span>
+                      <strong class="text-dark">{{ selectedEndorsementCustomer?.fullName || ((selectedEndorsementPolicy.customer?.firstName || '') + ' ' + (selectedEndorsementPolicy.customer?.lastName || '')) }}</strong>
+                      <span class="text-muted">|</span>
+                      <span class="fw-bold text-primary">Policy #: {{ selectedEndorsementPolicy.policyNumber }}</span>
+                      <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ selectedEndorsementPolicy.type || '-' }}</span>
+                      <span class="text-muted small">{{ selectedEndorsementPolicy.insuranceName || '' }}<span *ngIf="selectedEndorsementPolicy.productName"> • {{ selectedEndorsementPolicy.productName }}</span></span>
+                    </div>
+                    <span class="badge bg-secondary-subtle text-dark border">
+                      Expiry: {{ formatEndorsementDate(selectedEndorsementPolicy.policyEndDate || selectedEndorsementPolicy.expiryDate) }}
+                    </span>
+                  </div>
+
+                  <div class="card-body p-3">
+                    <div class="row g-3">
+                      <div class="col-md-4">
+                        <div class="p-3 rounded-3 border bg-light h-100">
+                          <div class="text-muted small fw-bold text-uppercase mb-1">
+                            <i class="bi bi-archive me-1"></i> Original Base (Before Endorsements)
+                          </div>
+                          <div class="d-flex justify-content-between align-items-baseline mt-2">
+                            <span class="small text-muted">Base Premium:</span>
+                            <strong class="text-dark">₹{{ endorsementBasePremium | number:'1.2-2' }}</strong>
+                          </div>
+                          <div class="d-flex justify-content-between align-items-baseline mt-1">
+                            <span class="small text-muted">Base Amount:</span>
+                            <strong class="text-dark">₹{{ endorsementBaseAmount | number:'1.2-2' }}</strong>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="col-md-4">
+                        <div class="p-3 rounded-3 border border-success border-opacity-50 bg-success bg-opacity-10 h-100">
+                          <div class="text-success small fw-bold text-uppercase mb-1">
+                            <i class="bi bi-check-circle-fill me-1"></i> Current Active (Live System)
+                          </div>
+                          <div class="d-flex justify-content-between align-items-baseline mt-2">
+                            <span class="small text-muted">Current Premium:</span>
+                            <strong class="text-success fs-6">₹{{ endorsementCurrentPremium | number:'1.2-2' }}</strong>
+                          </div>
+                          <div class="d-flex justify-content-between align-items-baseline mt-1">
+                            <span class="small text-muted">Current Amount:</span>
+                            <strong class="text-dark fs-6">₹{{ endorsementCurrentAmount | number:'1.2-2' }}</strong>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="col-md-4">
+                        <div class="p-3 rounded-3 border border-warning border-opacity-50 bg-warning bg-opacity-10 h-100">
+                          <div class="small fw-bold text-uppercase mb-1" style="color: #92400e;">
+                            <i class="bi bi-clock-history me-1"></i> Endorsement Summary
+                          </div>
+                          <div class="d-flex justify-content-between align-items-baseline mt-2">
+                            <span class="small text-muted">Total Endorsements:</span>
+                            <span class="badge bg-warning text-dark fs-6 px-2">{{ policyEndorsements.length }}</span>
+                          </div>
+                          <div class="d-flex justify-content-between align-items-baseline mt-1">
+                            <span class="small text-muted">Last Endorsed:</span>
+                            <strong class="text-dark small">{{ policyEndorsements.length > 0 ? formatEndorsementDate(policyEndorsements[0].endorsementDate) : 'None yet' }}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Record New Endorsement Form -->
+                <div class="card border border-warning border-opacity-50 shadow-sm rounded-3 mb-3">
+                  <div class="card-header bg-warning bg-opacity-10 py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-dark">
+                      <i class="bi bi-plus-circle-fill text-warning me-2"></i>Record New Endorsement (#{{ policyEndorsements.length + 1 }})
+                    </h6>
+                    <small class="text-muted">Updating as: <strong class="text-dark">{{ currentUsername }}</strong></small>
+                  </div>
+                  <div class="card-body p-3">
+                    <div class="row g-3 align-items-end">
+                      <div class="col-md-3">
+                        <label class="form-label small fw-bold text-dark mb-1">Endorsement Date <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control form-control-sm fw-semibold" [(ngModel)]="endorsementForm.endorsementDate">
+                      </div>
+                      <div class="col-md-3">
+                        <label class="form-label small fw-bold text-dark mb-1">
+                          Updated Premium (₹) <span class="text-danger">*</span>
+                        </label>
+                        <input type="number" step="0.01" min="0" class="form-control form-control-sm fw-bold text-success" [(ngModel)]="endorsementForm.newPremium" placeholder="Enter updated premium">
+                        <small class="d-block mt-1" *ngIf="endorsementForm.newPremium !== null && endorsementForm.newPremium !== undefined">
+                          <span *ngIf="getEndorsementDiff(endorsementForm.newPremium, endorsementCurrentPremium) > 0" class="text-success fw-semibold">
+                            +₹{{ getEndorsementDiff(endorsementForm.newPremium, endorsementCurrentPremium) | number:'1.2-2' }} vs current
+                          </span>
+                          <span *ngIf="getEndorsementDiff(endorsementForm.newPremium, endorsementCurrentPremium) < 0" class="text-danger fw-semibold">
+                            -₹{{ (getEndorsementDiff(endorsementForm.newPremium, endorsementCurrentPremium) * -1) | number:'1.2-2' }} vs current
+                          </span>
+                          <span *ngIf="getEndorsementDiff(endorsementForm.newPremium, endorsementCurrentPremium) === 0" class="text-muted">
+                            No change from current
+                          </span>
+                        </small>
+                      </div>
+                      <div class="col-md-3">
+                        <label class="form-label small fw-bold text-dark mb-1">
+                          Updated Amount (₹) <span class="text-danger">*</span>
+                        </label>
+                        <input type="number" step="0.01" min="0" class="form-control form-control-sm fw-bold text-dark" [(ngModel)]="endorsementForm.newAmount" placeholder="Enter updated amount">
+                        <small class="d-block mt-1" *ngIf="endorsementForm.newAmount !== null && endorsementForm.newAmount !== undefined">
+                          <span *ngIf="getEndorsementDiff(endorsementForm.newAmount, endorsementCurrentAmount) > 0" class="text-success fw-semibold">
+                            +₹{{ getEndorsementDiff(endorsementForm.newAmount, endorsementCurrentAmount) | number:'1.2-2' }} vs current
+                          </span>
+                          <span *ngIf="getEndorsementDiff(endorsementForm.newAmount, endorsementCurrentAmount) < 0" class="text-danger fw-semibold">
+                            -₹{{ (getEndorsementDiff(endorsementForm.newAmount, endorsementCurrentAmount) * -1) | number:'1.2-2' }} vs current
+                          </span>
+                          <span *ngIf="getEndorsementDiff(endorsementForm.newAmount, endorsementCurrentAmount) === 0" class="text-muted">
+                            No change from current
+                          </span>
+                        </small>
+                      </div>
+                      <div class="col-md-3">
+                        <label class="form-label small fw-bold text-dark mb-1">Remarks / Reason</label>
+                        <input type="text" class="form-control form-control-sm" [(ngModel)]="endorsementForm.remarks" placeholder="Optional note (e.g. add-on)">
+                        <small class="d-block mt-1 text-muted">&nbsp;</small>
+                      </div>
+                    </div>
+                    <div class="d-flex justify-content-end mt-3 pt-2 border-top">
+                      <button type="button"
+                              class="btn btn-warning text-dark btn-sm px-4 fw-bold shadow-sm"
+                              (click)="submitEndorsement()"
+                              [disabled]="savingEndorsement">
+                        <span *ngIf="savingEndorsement" class="spinner-border spinner-border-sm me-1"></span>
+                        <i *ngIf="!savingEndorsement" class="bi bi-check-circle-fill me-1"></i>
+                        {{ savingEndorsement ? 'Saving Endorsement...' : 'Save Endorsement' }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Previous Endorsements History Table -->
+                <div class="card border shadow-sm rounded-3">
+                  <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-dark">
+                      <i class="bi bi-list-ul text-warning me-2"></i>All Previous Endorsements
+                    </h6>
+                    <span class="badge bg-secondary-subtle text-dark border">{{ policyEndorsements.length }} Record(s)</span>
+                  </div>
+                  <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+                      <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.84rem;">
+                        <thead class="table-light sticky-top">
+                          <tr class="text-secondary small fw-bold">
+                            <th class="ps-3 text-nowrap">No.</th>
+                            <th class="text-nowrap">Endorsement Date</th>
+                            <th class="text-nowrap">Premium (Prev &rarr; Updated)</th>
+                            <th class="text-nowrap">Amount (Prev &rarr; Updated)</th>
+                            <th>Remarks</th>
+                            <th class="pe-3 text-nowrap">Updated By & Time</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr *ngFor="let end of policyEndorsements; let i = index" [class.table-success]="i === 0 && endorsementSuccessMessage">
+                            <td class="ps-3 fw-bold text-nowrap">
+                              <span class="badge bg-warning text-dark">#{{ policyEndorsements.length - i }}</span>
+                            </td>
+                            <td class="fw-semibold text-dark text-nowrap">{{ formatEndorsementDate(end.endorsementDate) }}</td>
+                            <td class="text-nowrap">
+                              <span class="text-muted small">₹{{ (end.previousPremium ?? 0) | number:'1.2-2' }}</span>
+                              <i class="bi bi-arrow-right mx-1 text-muted small"></i>
+                              <strong class="text-success">₹{{ (end.newPremium ?? 0) | number:'1.2-2' }}</strong>
+                              <span *ngIf="getEndorsementDiff(end.newPremium, end.previousPremium) !== 0"
+                                    class="badge ms-1"
+                                    [ngClass]="getEndorsementDiff(end.newPremium, end.previousPremium) > 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'"
+                                    style="font-size: 0.7rem;">
+                                {{ getEndorsementDiff(end.newPremium, end.previousPremium) > 0 ? '+' : '' }}{{ getEndorsementDiff(end.newPremium, end.previousPremium) | number:'1.2-2' }}
+                              </span>
+                            </td>
+                            <td class="text-nowrap">
+                              <span class="text-muted small">₹{{ (end.previousAmount ?? 0) | number:'1.2-2' }}</span>
+                              <i class="bi bi-arrow-right mx-1 text-muted small"></i>
+                              <strong class="text-dark">₹{{ (end.newAmount ?? 0) | number:'1.2-2' }}</strong>
+                              <span *ngIf="getEndorsementDiff(end.newAmount, end.previousAmount) !== 0"
+                                    class="badge ms-1"
+                                    [ngClass]="getEndorsementDiff(end.newAmount, end.previousAmount) > 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'"
+                                    style="font-size: 0.7rem;">
+                                {{ getEndorsementDiff(end.newAmount, end.previousAmount) > 0 ? '+' : '' }}{{ getEndorsementDiff(end.newAmount, end.previousAmount) | number:'1.2-2' }}
+                              </span>
+                            </td>
+                            <td class="text-muted small">{{ end.remarks || '-' }}</td>
+                            <td class="pe-3 text-nowrap">
+                              <div class="fw-semibold text-dark small"><i class="bi bi-person-circle me-1 text-primary"></i>{{ end.createdBy }}</div>
+                              <div class="text-muted" style="font-size: 0.72rem;">{{ end.createdAt | date:'dd-MM-yyyy, hh:mm a' }}</div>
+                            </td>
+                          </tr>
+                          <!-- Always display Base row at bottom -->
+                          <tr class="table-light">
+                            <td class="ps-3 fw-bold text-nowrap"><span class="badge bg-secondary">Base</span></td>
+                            <td class="text-muted text-nowrap">{{ formatEndorsementDate(selectedEndorsementPolicy.policyStartDate) || 'Initial Policy' }}</td>
+                            <td class="fw-semibold text-dark text-nowrap">₹{{ endorsementBasePremium | number:'1.2-2' }} <small class="text-muted">(Original Base)</small></td>
+                            <td class="fw-semibold text-dark text-nowrap">₹{{ endorsementBaseAmount | number:'1.2-2' }} <small class="text-muted">(Original Base)</small></td>
+                            <td class="text-muted small">Original policy base values</td>
+                            <td class="pe-3 text-muted small">-</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1999,6 +2540,15 @@ import * as XLSX from 'xlsx';
               <button class="btn btn-outline-secondary btn-sm" *ngIf="renewalModalStep === 'renewal-search' && selectedRenewalCustomer" (click)="selectedRenewalCustomer = null; renewalSuccessMessage = '';">
                 <i class="bi bi-arrow-left me-1"></i> Back to Customer List
               </button>
+              <button class="btn btn-outline-secondary btn-sm" *ngIf="renewalModalStep === 'endorsement-search' && !selectedEndorsementCustomer" (click)="renewalModalStep = 'section'; selectedSection = null;">
+                <i class="bi bi-arrow-left me-1"></i> Back to Categories
+              </button>
+              <button class="btn btn-outline-secondary btn-sm" *ngIf="renewalModalStep === 'endorsement-search' && selectedEndorsementCustomer" (click)="selectedEndorsementCustomer = null; endorsementPolicyFilterTerm = '';">
+                <i class="bi bi-arrow-left me-1"></i> Back to Customer List
+              </button>
+              <button class="btn btn-outline-secondary btn-sm" *ngIf="renewalModalStep === 'endorsement-form'" (click)="backToEndorsementCustomerPolicies()">
+                <i class="bi bi-arrow-left me-1"></i> Back to Customer Policies
+              </button>
               <button class="btn btn-outline-secondary btn-sm" *ngIf="renewalModalStep === 'type'" (click)="selectedSection === 'Renewal' ? (renewalModalStep = 'renewal-search') : (renewalModalStep = 'section');">
                 <i class="bi bi-arrow-left me-1"></i> {{ selectedSection === 'Renewal' ? 'Back to Customer Policies' : 'Back to Categories' }}
               </button>
@@ -2008,7 +2558,7 @@ import * as XLSX from 'xlsx';
             </div>
             <div class="d-flex gap-2">
               <button class="btn btn-secondary btn-sm" (click)="closeRenewalModal()">
-                {{ renewalSuccessMessage ? 'Done / Close' : 'Cancel' }}
+                {{ (renewalSuccessMessage || endorsementSuccessMessage) ? 'Done / Close' : 'Cancel' }}
               </button>
               <button class="btn btn-primary btn-sm px-3 shadow-sm" *ngIf="renewalModalStep === 'renewal-search' && selectedRenewalCustomer" (click)="proceedToRenewalType()">
                 <i class="bi bi-plus-circle me-1"></i> Add Renewal Policy
@@ -2672,7 +3222,7 @@ export class AdminDashboardComponent implements OnInit {
 
   // Renewal Modal
   showRenewalModal: boolean = false;
-  renewalModalStep: 'section' | 'renewal-search' | 'type' | 'form' = 'section';
+  renewalModalStep: 'section' | 'renewal-search' | 'type' | 'form' | 'endorsement-search' | 'endorsement-form' = 'section';
   selectedSection: 'Fresh' | 'Renewal' | 'Endorsement' | null = null;
   selectedInsuranceType: string | null = null;
   customerFullName: string = '';
@@ -2688,6 +3238,43 @@ export class AdminDashboardComponent implements OnInit {
   renewalSuccessMessage: string = '';
   renewingBasePolicyNumber: string = '';
   newPolicyEndDate: string = '';
+
+  // Endorsement Workflow State
+  endorsementSearchQuery: string = '';
+  endorsementSearchResults: any[] = [];
+  searchingEndorsementCustomers: boolean = false;
+  hasSearchedEndorsementCustomer: boolean = false;
+  selectedEndorsementCustomer: any = null;
+  endorsementPolicyFilterTerm: string = '';
+  selectedEndorsementPolicy: any = null;
+  loadingEndorsements: boolean = false;
+  savingEndorsement: boolean = false;
+  endorsementBasePremium: number = 0;
+  endorsementBaseAmount: number = 0;
+  endorsementCurrentPremium: number = 0;
+  endorsementCurrentAmount: number = 0;
+  policyEndorsements: any[] = [];
+  endorsementSuccessMessage: string = '';
+  endorsementForm: {
+    endorsementDate: string;
+    newPremium: number | null;
+    newAmount: number | null;
+    remarks: string;
+  } = {
+    endorsementDate: '',
+    newPremium: null,
+    newAmount: null,
+    remarks: ''
+  };
+
+  // Endorsements in View Policy Details Modal
+  viewPolicyEndorsements: any[] = [];
+  viewPolicyBasePremium: number = 0;
+  viewPolicyBaseAmount: number = 0;
+
+  get currentUsername(): string {
+    return this.authService.getCurrentUser()?.username || 'System';
+  }
 
   get filteredCustomerPolicies(): any[] {
     if (!this.selectedRenewalCustomer || !this.selectedRenewalCustomer.policies) return [];
@@ -3562,6 +4149,9 @@ export class AdminDashboardComponent implements OnInit {
     this.isEditing = false;
     this.viewHistoryMode = false;
     this.auditLogs = [];
+    this.viewPolicyEndorsements = [];
+    this.viewPolicyBasePremium = 0;
+    this.viewPolicyBaseAmount = 0;
 
     // Fetch fresh data
     if (policy && policy.id) {
@@ -3582,12 +4172,24 @@ export class AdminDashboardComponent implements OnInit {
         },
         error: (err) => console.error('Error refreshing policy in Admin Dashboard:', err)
       });
+
+      this.apiService.getPolicyEndorsements(policy.id).subscribe({
+        next: (res) => {
+          this.viewPolicyEndorsements = res?.endorsements || [];
+          this.viewPolicyBasePremium = Number(res?.basePremium ?? 0);
+          this.viewPolicyBaseAmount = Number(res?.baseAmount ?? 0);
+        },
+        error: () => {
+          this.viewPolicyEndorsements = [];
+        }
+      });
     }
   }
 
   closeViewModal() {
     this.showViewModal = false;
     this.selectedViewPolicy = null;
+    this.viewPolicyEndorsements = [];
   }
 
   getDocumentsByTeam(team: string): any[] {
@@ -3744,9 +4346,280 @@ export class AdminDashboardComponent implements OnInit {
       this.renewalSearchResults = [];
       this.hasSearchedCustomer = false;
       this.renewalModalStep = 'renewal-search';
+    } else if (section === 'Endorsement') {
+      this.clearEndorsementSearch();
+      this.selectedEndorsementPolicy = null;
+      this.policyEndorsements = [];
+      this.endorsementSuccessMessage = '';
+      this.renewalModalStep = 'endorsement-search';
     } else {
       this.renewalModalStep = 'section';
     }
+  }
+
+  // ==================== ENDORSEMENT WORKFLOW METHODS ====================
+
+  get filteredEndorsementCustomerPolicies(): any[] {
+    if (!this.selectedEndorsementCustomer || !this.selectedEndorsementCustomer.policies) return [];
+    let list = [...this.selectedEndorsementCustomer.policies];
+    if (this.endorsementPolicyFilterTerm && this.endorsementPolicyFilterTerm.trim()) {
+      const term = this.endorsementPolicyFilterTerm.toLowerCase().trim();
+      list = list.filter((p: any) =>
+        (p.policyNumber && p.policyNumber.toLowerCase().includes(term)) ||
+        (p.applicationNumber && p.applicationNumber.toLowerCase().includes(term)) ||
+        (p.insuranceName && p.insuranceName.toLowerCase().includes(term)) ||
+        (p.productName && p.productName.toLowerCase().includes(term)) ||
+        (p.type && p.type.toLowerCase().includes(term)) ||
+        (p.status && p.status.toLowerCase().includes(term))
+      );
+    }
+    const q = (this.endorsementSearchQuery || '').trim().toLowerCase();
+    if (q) {
+      list.sort((a: any, b: any) => {
+        const aMatch = a.policyNumber && a.policyNumber.toLowerCase().includes(q) ? 1 : 0;
+        const bMatch = b.policyNumber && b.policyNumber.toLowerCase().includes(q) ? 1 : 0;
+        return bMatch - aMatch;
+      });
+    }
+    return list;
+  }
+
+  searchEndorsementCustomer() {
+    const q = (this.endorsementSearchQuery || '').trim();
+    if (!q) return;
+    this.searchingEndorsementCustomers = true;
+    this.hasSearchedEndorsementCustomer = false;
+    this.selectedEndorsementCustomer = null;
+    this.apiService.searchCustomersForRenewal(q).subscribe({
+      next: (results) => {
+        this.searchingEndorsementCustomers = false;
+        this.hasSearchedEndorsementCustomer = true;
+        this.endorsementSearchResults = results || [];
+      },
+      error: (err) => {
+        this.searchingEndorsementCustomers = false;
+        this.hasSearchedEndorsementCustomer = true;
+        console.error('Error searching customers for endorsement:', err);
+      }
+    });
+  }
+
+  clearEndorsementSearch() {
+    this.endorsementSearchQuery = '';
+    this.endorsementSearchResults = [];
+    this.searchingEndorsementCustomers = false;
+    this.hasSearchedEndorsementCustomer = false;
+    this.selectedEndorsementCustomer = null;
+    this.endorsementPolicyFilterTerm = '';
+  }
+
+  getMatchedPolicyNumberForEndorsement(cust: any): string {
+    const q = (this.endorsementSearchQuery || '').trim().toLowerCase();
+    if (!q || !cust || !cust.policies) return '';
+    const found = cust.policies.find((p: any) => p.policyNumber && p.policyNumber.toLowerCase().includes(q));
+    return found ? found.policyNumber : '';
+  }
+
+  isEndorsementQueryMatchPolicy(policy: any): boolean {
+    const q = (this.endorsementSearchQuery || '').trim().toLowerCase();
+    if (!q || !policy || !policy.policyNumber) return false;
+    return policy.policyNumber.toLowerCase().includes(q);
+  }
+
+  selectCustomerForEndorsement(cust: any) {
+    this.selectedEndorsementCustomer = cust;
+    this.endorsementPolicyFilterTerm = '';
+  }
+
+  selectPolicyForEndorsement(policy: any) {
+    if (!policy || !policy.id) return;
+    this.selectedEndorsementPolicy = policy;
+    this.endorsementSuccessMessage = '';
+    this.renewalModalStep = 'endorsement-form';
+    this.loadPolicyEndorsements(policy.id);
+  }
+
+  backToEndorsementCustomerPolicies() {
+    this.selectedEndorsementPolicy = null;
+    this.policyEndorsements = [];
+    this.endorsementSuccessMessage = '';
+    this.renewalModalStep = 'endorsement-search';
+  }
+
+  getTodayIsoDate(): string {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  formatEndorsementDate(val: any): string {
+    if (!val) return '-';
+    if (typeof val === 'string') {
+      const clean = val.split('T')[0];
+      const parts = clean.split('-');
+      if (parts.length === 3 && parts[0].length === 4) {
+        return `${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[0]}`;
+      }
+    }
+    const dt = new Date(val);
+    if (isNaN(dt.getTime())) return String(val);
+    const d = String(dt.getDate()).padStart(2, '0');
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const y = dt.getFullYear();
+    return `${d}-${m}-${y}`;
+  }
+
+  getEndorsementDiff(newVal: any, oldVal: any): number {
+    const n = Number(newVal ?? 0);
+    const o = Number(oldVal ?? 0);
+    if (isNaN(n) || isNaN(o)) return 0;
+    return Math.round((n - o) * 100) / 100;
+  }
+
+  loadPolicyEndorsements(policyId: number) {
+    this.loadingEndorsements = true;
+    this.apiService.getPolicyEndorsements(policyId).subscribe({
+      next: (res) => {
+        this.loadingEndorsements = false;
+        if (res?.policy) {
+          this.selectedEndorsementPolicy = res.policy;
+        }
+        this.endorsementBasePremium = Number(res?.basePremium ?? 0);
+        this.endorsementBaseAmount = Number(res?.baseAmount ?? 0);
+        this.endorsementCurrentPremium = Number(res?.currentPremium ?? 0);
+        this.endorsementCurrentAmount = Number(res?.currentAmount ?? 0);
+        this.policyEndorsements = res?.endorsements || [];
+        this.endorsementForm = {
+          endorsementDate: this.getTodayIsoDate(),
+          newPremium: this.endorsementCurrentPremium,
+          newAmount: this.endorsementCurrentAmount,
+          remarks: ''
+        };
+      },
+      error: (err) => {
+        this.loadingEndorsements = false;
+        console.error('Error loading endorsements:', err);
+        this.notificationService.showErrorModal('Failed to load endorsement history for this policy.');
+      }
+    });
+  }
+
+  submitEndorsement() {
+    if (!this.selectedEndorsementPolicy || !this.selectedEndorsementPolicy.id) return;
+    if (!this.endorsementForm.endorsementDate) {
+      this.notificationService.showErrorModal('Please select an Endorsement Date.');
+      return;
+    }
+    const newPrem = Number(this.endorsementForm.newPremium);
+    const newAmt = Number(this.endorsementForm.newAmount);
+    if (this.endorsementForm.newPremium === null || this.endorsementForm.newPremium === undefined || isNaN(newPrem) || newPrem < 0) {
+      this.notificationService.showErrorModal('Please enter a valid non-negative Updated Premium.');
+      return;
+    }
+    if (this.endorsementForm.newAmount === null || this.endorsementForm.newAmount === undefined || isNaN(newAmt) || newAmt < 0) {
+      this.notificationService.showErrorModal('Please enter a valid non-negative Updated Amount.');
+      return;
+    }
+    const remarksTrimmed = (this.endorsementForm.remarks || '').trim();
+    if (newPrem === this.endorsementCurrentPremium && newAmt === this.endorsementCurrentAmount && !remarksTrimmed) {
+      this.notificationService.showErrorModal('Please update Premium or Amount (or enter remarks) before saving the endorsement.');
+      return;
+    }
+
+    this.savingEndorsement = true;
+    this.apiService.createPolicyEndorsement(this.selectedEndorsementPolicy.id, {
+      endorsementDate: this.endorsementForm.endorsementDate,
+      newPremium: newPrem,
+      newAmount: newAmt,
+      remarks: remarksTrimmed,
+      username: this.currentUsername
+    }).subscribe({
+      next: (res) => {
+        this.savingEndorsement = false;
+        if (res?.policy) {
+          this.selectedEndorsementPolicy = res.policy;
+        }
+        this.endorsementBasePremium = Number(res?.basePremium ?? 0);
+        this.endorsementBaseAmount = Number(res?.baseAmount ?? 0);
+        this.endorsementCurrentPremium = Number(res?.currentPremium ?? newPrem);
+        this.endorsementCurrentAmount = Number(res?.currentAmount ?? newAmt);
+        this.policyEndorsements = res?.endorsements || [];
+
+        // Sync updated premium, amount & endorsementCount back into customer's policies list
+        const pid = this.selectedEndorsementPolicy.id;
+        const newEndCount = this.policyEndorsements.length;
+        if (this.selectedEndorsementCustomer?.policies) {
+          const pRow = this.selectedEndorsementCustomer.policies.find((p: any) => p.id === pid);
+          if (pRow) {
+            pRow.duePremium = this.endorsementCurrentPremium;
+            pRow.amount = this.endorsementCurrentAmount;
+            pRow.endorsementCount = newEndCount;
+          }
+        }
+        if (this.endorsementSearchResults) {
+          this.endorsementSearchResults.forEach((cust: any) => {
+            const pRow = cust.policies?.find((p: any) => p.id === pid);
+            if (pRow) {
+              pRow.duePremium = this.endorsementCurrentPremium;
+              pRow.amount = this.endorsementCurrentAmount;
+              pRow.endorsementCount = newEndCount;
+            }
+          });
+        }
+
+        // Sync live into any open Admin Dashboard lists
+        this.syncEndorsedPolicyAcrossAdminViews(pid, this.endorsementCurrentPremium, this.endorsementCurrentAmount);
+
+        // Prepare form cleanly for any subsequent endorsement
+        this.endorsementForm = {
+          endorsementDate: this.getTodayIsoDate(),
+          newPremium: this.endorsementCurrentPremium,
+          newAmount: this.endorsementCurrentAmount,
+          remarks: ''
+        };
+
+        this.endorsementSuccessMessage = `Endorsement #${newEndCount} saved for Policy #${this.selectedEndorsementPolicy.policyNumber}!`;
+        this.notificationService.showSuccessToast(`Endorsement #${newEndCount} recorded. Policy Premium & Amount updated across the system.`);
+      },
+      error: (err) => {
+        this.savingEndorsement = false;
+        const msg = err?.error?.message || err?.message || 'Failed to save endorsement.';
+        this.notificationService.showErrorModal(msg);
+      }
+    });
+  }
+
+  private syncEndorsedPolicyAcrossAdminViews(policyId: number, newPremium: number, newAmount: number) {
+    const patch = (list: any[]) => {
+      if (!list) return;
+      list.forEach((p: any) => {
+        if (p && p.id === policyId) {
+          p.duePremium = newPremium;
+          p.amount = newAmount;
+          if (p.netPremium !== null && p.netPremium !== undefined) {
+            p.netPremium = newPremium;
+          }
+        }
+      });
+    };
+    patch(this.selectedDateRecords?.expiringPolicies);
+    patch(this.selectedDateRecords?.scheduledFollowUps);
+    patch(this.allPospPolicies);
+    if (this.renewerRecords) {
+      this.renewerRecords.forEach((r: any) => {
+        if (r?.policy?.id === policyId) {
+          r.policy.duePremium = newPremium;
+          r.policy.amount = newAmount;
+        }
+      });
+    }
+    if (this.selectedViewPolicy && this.selectedViewPolicy.id === policyId) {
+      this.selectedViewPolicy.duePremium = newPremium;
+      this.selectedViewPolicy.amount = newAmount;
+    }
+    this.loadStats();
   }
 
   searchRenewalCustomer() {
@@ -3897,6 +4770,9 @@ export class AdminDashboardComponent implements OnInit {
   }
 
   openRenewalModal(policy: any = null) {
+    if (!policy && !this.isAdmin()) {
+      return;
+    }
     this.showRenewalModal = true;
     if (policy) {
       this.selectPolicyForRenewal(policy);
@@ -3933,6 +4809,17 @@ export class AdminDashboardComponent implements OnInit {
     this.selectedSection = null;
     this.selectedInsuranceType = null;
     this.renewalModalStep = 'section';
+    this.clearEndorsementSearch();
+    this.selectedEndorsementPolicy = null;
+    this.policyEndorsements = [];
+    this.endorsementSuccessMessage = '';
+    this.loadingEndorsements = false;
+    this.savingEndorsement = false;
+    this.endorsementBasePremium = 0;
+    this.endorsementBaseAmount = 0;
+    this.endorsementCurrentPremium = 0;
+    this.endorsementCurrentAmount = 0;
+    this.endorsementForm = { endorsementDate: '', newPremium: null, newAmount: null, remarks: '' };
   }
 
   searchPoliciesForRenewal() {

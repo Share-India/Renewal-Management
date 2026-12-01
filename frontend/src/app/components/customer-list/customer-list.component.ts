@@ -1,4 +1,5 @@
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -500,6 +501,11 @@ export class CustomerListComponent implements OnChanges {
     callHistory: any[] = [];
     loadingHistory: boolean = false;
     selectedHistoryPolicy: any = null;
+
+    // Endorsement History in Policy Details Modal
+    policyEndorsements: any[] = [];
+    policyBasePremium: number = 0;
+    policyBaseAmount: number = 0;
     selectedRenewalPolicy: any = null;
 
     // Renewal Logic
@@ -528,6 +534,9 @@ export class CustomerListComponent implements OnChanges {
         }
         this.showDetailsModal = true;
         this.isEditing = false;
+        this.policyEndorsements = [];
+        this.policyBasePremium = 0;
+        this.policyBaseAmount = 0;
 
         // Fetch latest version from server to ensure fresh data
         if (policy && policy.id) {
@@ -548,12 +557,41 @@ export class CustomerListComponent implements OnChanges {
                 },
                 error: (err) => console.error('Error refreshing policy details:', err)
             });
+
+            this.apiService.getPolicyEndorsements(policy.id).subscribe({
+                next: (res) => {
+                    this.policyEndorsements = res?.endorsements || [];
+                    this.policyBasePremium = Number(res?.basePremium ?? 0);
+                    this.policyBaseAmount = Number(res?.baseAmount ?? 0);
+                },
+                error: () => {
+                    this.policyEndorsements = [];
+                }
+            });
         }
     }
 
     closeDetailsModal() {
         this.showDetailsModal = false;
         this.selectedPolicyDetails = null;
+        this.policyEndorsements = [];
+    }
+
+    formatEndorsementDate(val: any): string {
+        if (!val) return '-';
+        if (typeof val === 'string') {
+            const clean = val.split('T')[0];
+            const parts = clean.split('-');
+            if (parts.length === 3 && parts[0].length === 4) {
+                return `${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[0]}`;
+            }
+        }
+        const dt = new Date(val);
+        if (isNaN(dt.getTime())) return String(val);
+        const d = String(dt.getDate()).padStart(2, '0');
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const y = dt.getFullYear();
+        return `${d}-${m}-${y}`;
     }
 
     getCustomerCode(policy: any): string {
@@ -899,6 +937,7 @@ export class CustomerListComponent implements OnChanges {
             case 'Late Renewed':
                 return 'bg-danger';
             case 'Call Back Later':
+            case 'Endorsement':
                 return 'bg-warning text-dark';
             case 'Voicemail':
                 return 'bg-info text-dark';
@@ -1108,18 +1147,49 @@ export class CustomerListComponent implements OnChanges {
         });
     }
 
-    // Call History Methods
+    // Call History & Endorsement History Methods
     openHistoryModal(policy: any) {
         this.selectedHistoryPolicy = policy;
         this.showHistoryModal = true;
         this.loadingHistory = true;
-        this.apiService.getCallHistory(policy.id).subscribe({
-            next: (history: any[]) => {
-                this.callHistory = history;
+        forkJoin({
+            calls: this.apiService.getCallHistory(policy.id).pipe(catchError(() => of([]))),
+            endorsementRes: this.apiService.getPolicyEndorsements(policy.id).pipe(catchError(() => of({ endorsements: [] })))
+        }).subscribe({
+            next: ({ calls, endorsementRes }) => {
+                const callEntries = (calls || []).map((c: any) => ({ ...c, isEndorsement: false }));
+                const endorsements = endorsementRes?.endorsements || [];
+                const endorsementEntries = endorsements.map((end: any, idx: number) => {
+                    const prevPrem = Number(end.previousPremium ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const newPrem = Number(end.newPremium ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const prevAmt = Number(end.previousAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const newAmt = Number(end.newAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const dateStr = this.formatEndorsementDate(end.endorsementDate);
+                    const noteParts = [
+                        `Endorsement #${endorsements.length - idx} (Date: ${dateStr})`,
+                        `Premium: ₹${prevPrem} → ₹${newPrem}`,
+                        `Amount: ₹${prevAmt} → ₹${newAmt}`
+                    ];
+                    if (end.remarks) {
+                        noteParts.push(`Note: ${end.remarks}`);
+                    }
+                    return {
+                        isEndorsement: true,
+                        callOutcome: 'Endorsement',
+                        callDate: end.createdAt || end.endorsementDate,
+                        notes: noteParts.join(' | '),
+                        agentName: end.createdBy || 'System'
+                    };
+                });
+                this.callHistory = [...callEntries, ...endorsementEntries].sort((a: any, b: any) => {
+                    const ta = a.callDate ? new Date(a.callDate).getTime() : 0;
+                    const tb = b.callDate ? new Date(b.callDate).getTime() : 0;
+                    return tb - ta;
+                });
                 this.loadingHistory = false;
             },
             error: (err: any) => {
-                console.error('Error fetching call history:', err);
+                console.error('Error fetching history:', err);
                 this.callHistory = [];
                 this.loadingHistory = false;
             }
