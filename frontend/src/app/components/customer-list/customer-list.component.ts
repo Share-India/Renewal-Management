@@ -1,6 +1,6 @@
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges, HostListener } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, OnDestroy, SimpleChanges, HostListener, ElementRef, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../services/api.service';
@@ -14,7 +14,10 @@ import { NotificationService } from '../../services/notification.service';
     templateUrl: './customer-list.component.html',
     styleUrls: ['./customer-list.component.css']
 })
-export class CustomerListComponent implements OnChanges {
+export class CustomerListComponent implements OnChanges, OnDestroy {
+    private static nextInstanceId = 1;
+    private static activeInstance: CustomerListComponent | null = null;
+    readonly instanceId = `customer-list-${CustomerListComponent.nextInstanceId++}`;
     @Input() policies: any[] = [];
     @Input() loading: boolean = false;
     @Input() isAdmin: boolean = false;
@@ -53,14 +56,19 @@ export class CustomerListComponent implements OnChanges {
         if (page < 1) page = 1;
         if (page > this.totalPages) page = this.totalPages;
         this.currentPage = page;
+        this.resetCursorAndDragState();
     }
 
     onPageSizeChange() {
         this.currentPage = 1;
+        this.resetCursorAndDragState();
+        if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'SELECT') {
+            document.activeElement.blur();
+        }
     }
 
     trackByPolicyNumber(index: number, policy: any): any {
-        return policy?.policyNumber || policy?.id || index;
+        return policy?.id ?? policy?.policyNumber ?? index;
     }
 
     ngOnChanges(changes: SimpleChanges) {
@@ -76,7 +84,16 @@ export class CustomerListComponent implements OnChanges {
             } else if (!this.policies || this.policies.length === 0) {
                 this.selectedPolicyIds.clear();
             }
+            this.resetCursorAndDragState();
         }
+    }
+
+    ngOnDestroy() {
+        if (CustomerListComponent.activeInstance === this) {
+            CustomerListComponent.activeInstance = null;
+        }
+        this.isMouseDown = false;
+        this.hasDragged = false;
     }
 
     // Bulk & Excel Keyboard/Mouse Selection State
@@ -85,8 +102,84 @@ export class CustomerListComponent implements OnChanges {
     selectionAnchorIndex: number = -1;
     selectedBeforeShift: Set<number> = new Set<number>();
     isMouseDown: boolean = false;
+    hasDragged: boolean = false;
+    private dragStartIndex: number = -1;
+    private dragBaseSelection: Set<number> = new Set<number>();
+    private handledShiftOnMouseDown: boolean = false;
+    private suppressNextClick: boolean = false;
     showBulkAssignModal: boolean = false;
     bulkAssigning: boolean = false;
+
+    private resetCursorAndDragState() {
+        this.focusedRowIndex = -1;
+        this.selectionAnchorIndex = -1;
+        this.selectedBeforeShift = new Set(this.selectedPolicyIds);
+        this.isMouseDown = false;
+        this.hasDragged = false;
+        this.dragStartIndex = -1;
+        this.dragBaseSelection = new Set(this.selectedPolicyIds);
+        this.handledShiftOnMouseDown = false;
+        this.suppressNextClick = false;
+    }
+
+    private isComponentVisible(): boolean {
+        const el = this.elRef?.nativeElement as HTMLElement | undefined;
+        return !!el && el.getClientRects().length > 0;
+    }
+
+    private isAnyModalOpen(): boolean {
+        if (this.showBulkAssignModal || this.showAssignModal || this.showLogCallModal ||
+            this.showDetailsModal || this.showRouteModal || this.showClaimsUploadModal ||
+            this.showUnderwritingModal || this.showSalesModal || this.showCaseDecisionModal ||
+            this.showRmUpdateModal || this.showRenewerUploadModal || this.showHistoryModal ||
+            this.showRenewalModal) {
+            return true;
+        }
+        const overlays = document.querySelectorAll('.modal-overlay, .modal.show');
+        for (let i = 0; i < overlays.length; i++) {
+            const style = window.getComputedStyle(overlays[i]);
+            if (style.display !== 'none' && style.visibility !== 'hidden') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private isTextEntryElement(el: Element | null): boolean {
+        if (!el) return false;
+        const tag = el.tagName;
+        if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        if ((el as HTMLElement).isContentEditable) return true;
+        if (tag === 'INPUT') {
+            const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+            return !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
+        }
+        return false;
+    }
+
+    private blurActiveControl() {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active !== document.body) {
+            const tag = active.tagName;
+            if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
+                active.blur();
+            }
+        }
+    }
+
+    private setActiveInstance() {
+        CustomerListComponent.activeInstance = this;
+    }
+
+    private findLastSelectedIndexOnPage(): number {
+        const page = this.pagedPolicies;
+        for (let i = page.length - 1; i >= 0; i--) {
+            if (page[i]?.id && this.selectedPolicyIds.has(page[i].id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
 
     get canAssign(): boolean {
         return this.isClaimsManager || this.isSalesManager || this.isUnderwritingManager;
@@ -100,10 +193,38 @@ export class CustomerListComponent implements OnChanges {
         return this.focusedRowIndex === index;
     }
 
+    onTableDragStart(event: DragEvent) {
+        if (this.canAssign && (this.isMouseDown || this.hasDragged)) {
+            event.preventDefault();
+        }
+    }
+
     onRowClick(event: MouseEvent, policy: any, index: number) {
         if (!this.canAssign || !policy || !policy.id) return;
         const target = event.target as HTMLElement;
-        if (target.closest('button') || target.closest('a') || target.closest('select') || target.closest('input')) {
+        if (target.closest('button') || target.closest('a') || target.closest('select') || target.closest('input') || target.closest('.select-cell')) {
+            return;
+        }
+
+        if (this.suppressNextClick) {
+            event.preventDefault();
+            return;
+        }
+
+        this.setActiveInstance();
+        this.blurActiveControl();
+
+        if (this.handledShiftOnMouseDown) {
+            this.handledShiftOnMouseDown = false;
+            return;
+        }
+
+        // Preserve deliberate horizontal text highlighting within a single cell (e.g. copying Policy # or Phone)
+        const selectedText = window.getSelection()?.toString()?.trim();
+        if (!event.shiftKey && !event.ctrlKey && !event.metaKey && selectedText) {
+            this.focusedRowIndex = index;
+            this.selectionAnchorIndex = index;
+            this.selectedBeforeShift = new Set(this.selectedPolicyIds);
             return;
         }
 
@@ -122,59 +243,130 @@ export class CustomerListComponent implements OnChanges {
     }
 
     onRowMouseDown(event: MouseEvent, policy: any, index: number) {
-        if (!this.canAssign || !policy || !policy.id) return;
+        if (!this.canAssign || !policy || !policy.id || event.button !== 0) return;
         const target = event.target as HTMLElement;
         if (target.closest('button') || target.closest('a') || target.closest('select')) {
             return;
         }
 
+        this.setActiveInstance();
+        this.blurActiveControl();
+
+        const isCheckboxTarget = !!target.closest('input[type="checkbox"], .select-cell');
+
+        // Prevent native focus onto checkbox and prevent text highlighting when Shift-clicking or dragging from checkbox cell
+        if (event.shiftKey || isCheckboxTarget) {
+            event.preventDefault();
+        }
+
         this.isMouseDown = true;
+        this.hasDragged = false;
+        this.dragStartIndex = index;
+        this.dragBaseSelection = new Set(this.selectedPolicyIds);
+        this.handledShiftOnMouseDown = false;
         this.focusedRowIndex = index;
 
         if (event.shiftKey) {
             this.applyShiftSelection(index);
-        } else if (!event.ctrlKey && !event.metaKey && !target.closest('input[type="checkbox"]')) {
+            this.handledShiftOnMouseDown = true;
+        } else if (!event.ctrlKey && !event.metaKey && !isCheckboxTarget) {
             this.selectionAnchorIndex = index;
             this.selectedBeforeShift = new Set(this.selectedPolicyIds);
         }
     }
 
     onRowMouseEnter(index: number) {
-        if (!this.canAssign || !this.isMouseDown || this.selectionAnchorIndex === -1) return;
+        if (!this.canAssign || !this.isMouseDown || this.dragStartIndex === -1) return;
+
+        if (!this.hasDragged) {
+            if (index === this.dragStartIndex) {
+                return;
+            }
+            this.hasDragged = true;
+            if (!this.handledShiftOnMouseDown) {
+                this.selectionAnchorIndex = this.dragStartIndex;
+                this.selectedBeforeShift = new Set(this.dragBaseSelection);
+            }
+        }
 
         window.getSelection()?.removeAllRanges();
         this.focusedRowIndex = index;
 
-        this.selectedPolicyIds = new Set(this.selectedBeforeShift);
+        const nextSelection = new Set(this.selectedBeforeShift);
         const start = Math.min(this.selectionAnchorIndex, index);
         const end = Math.max(this.selectionAnchorIndex, index);
 
+        const page = this.pagedPolicies;
         for (let i = start; i <= end; i++) {
-            const p = this.pagedPolicies[i];
+            const p = page[i];
             if (p && p.id) {
-                this.selectedPolicyIds.add(p.id);
+                nextSelection.add(p.id);
             }
         }
+        this.selectedPolicyIds = nextSelection;
     }
 
     @HostListener('window:mouseup')
     onWindowMouseUp() {
+        if (!this.isMouseDown) return;
+        const didDrag = this.hasDragged;
+        const didShiftMouseDown = this.handledShiftOnMouseDown;
         this.isMouseDown = false;
+        if (didDrag || didShiftMouseDown) {
+            if (didDrag) {
+                this.suppressNextClick = true;
+            }
+            setTimeout(() => {
+                this.suppressNextClick = false;
+                this.hasDragged = false;
+                this.handledShiftOnMouseDown = false;
+            }, 0);
+        } else {
+            this.hasDragged = false;
+        }
+    }
+
+    @HostListener('window:blur')
+    onWindowBlur() {
+        this.isMouseDown = false;
+        this.hasDragged = false;
+        this.suppressNextClick = false;
+        this.handledShiftOnMouseDown = false;
     }
 
     onCheckboxClick(event: MouseEvent, policy: any, index: number) {
+        event.preventDefault();
         event.stopPropagation();
-        if (!policy || !policy.id) return;
+        if (!this.canAssign || !policy || !policy.id) return;
+
+        const target = event.target as HTMLInputElement | null;
+        this.setActiveInstance();
+
+        if (this.suppressNextClick) {
+            if (target && target.tagName === 'INPUT') {
+                target.checked = this.isPolicySelected(policy);
+                target.blur();
+            }
+            return;
+        }
 
         this.focusedRowIndex = index;
 
-        if (event.shiftKey) {
+        if (this.handledShiftOnMouseDown) {
+            this.handledShiftOnMouseDown = false;
+        } else if (event.shiftKey) {
             this.applyShiftSelection(index);
         } else {
             this.togglePolicySelection(policy, index);
             this.selectionAnchorIndex = index;
             this.selectedBeforeShift = new Set(this.selectedPolicyIds);
         }
+
+        if (target && target.tagName === 'INPUT') {
+            target.checked = this.isPolicySelected(policy);
+            target.blur();
+        }
+        this.blurActiveControl();
     }
 
     onCheckboxCellClick(event: MouseEvent, policy: any, index: number) {
@@ -186,124 +378,180 @@ export class CustomerListComponent implements OnChanges {
 
     togglePolicySelection(policy: any, index: number) {
         if (!policy || !policy.id) return;
-        if (this.selectedPolicyIds.has(policy.id)) {
-            this.selectedPolicyIds.delete(policy.id);
+        const nextSelection = new Set(this.selectedPolicyIds);
+        if (nextSelection.has(policy.id)) {
+            nextSelection.delete(policy.id);
         } else {
-            this.selectedPolicyIds.add(policy.id);
+            nextSelection.add(policy.id);
         }
+        this.selectedPolicyIds = nextSelection;
     }
 
     applyShiftSelection(index: number) {
         window.getSelection()?.removeAllRanges();
 
-        if (this.selectionAnchorIndex === -1) {
-            this.selectionAnchorIndex = index;
+        if (this.selectionAnchorIndex === -1 || this.selectionAnchorIndex >= this.pagedPolicies.length) {
+            const lastSelected = this.findLastSelectedIndexOnPage();
+            this.selectionAnchorIndex = lastSelected !== -1 ? lastSelected : index;
             this.selectedBeforeShift = new Set(this.selectedPolicyIds);
         }
 
         this.focusedRowIndex = index;
 
-        this.selectedPolicyIds = new Set(this.selectedBeforeShift);
+        const nextSelection = new Set(this.selectedBeforeShift);
         const start = Math.min(this.selectionAnchorIndex, index);
         const end = Math.max(this.selectionAnchorIndex, index);
 
+        const page = this.pagedPolicies;
         for (let i = start; i <= end; i++) {
-            const p = this.pagedPolicies[i];
+            const p = page[i];
             if (p && p.id) {
-                this.selectedPolicyIds.add(p.id);
+                nextSelection.add(p.id);
             }
         }
+        this.selectedPolicyIds = nextSelection;
     }
 
     @HostListener('window:keydown', ['$event'])
     handleKeyboardEvent(event: KeyboardEvent) {
-        if (!this.canAssign || !this.pagedPolicies || this.pagedPolicies.length === 0) return;
+        const page = this.pagedPolicies;
+        if (!this.canAssign || !page || page.length === 0 || !this.isComponentVisible()) return;
 
-        // Do not intercept if user is typing in form controls or modals
-        if (this.showBulkAssignModal || this.showAssignModal || this.showLogCallModal || 
-            this.showDetailsModal || this.showRouteModal || this.showClaimsUploadModal || 
-            this.showUnderwritingModal || this.showSalesModal || this.showCaseDecisionModal || 
-            this.showRmUpdateModal || this.showRenewerUploadModal) {
+        // Ensure only one CustomerListComponent instance handles keyboard events when multiple lists are mounted
+        const activeInst = CustomerListComponent.activeInstance;
+        if (activeInst && activeInst !== this) {
+            if (activeInst.canAssign && activeInst.pagedPolicies.length > 0 && activeInst.isComponentVisible()) {
+                return;
+            }
+        }
+
+        // Do not intercept if any modal is open
+        if (this.isAnyModalOpen()) {
             return;
         }
 
         const activeEl = document.activeElement;
-        if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
+        if (this.isTextEntryElement(activeEl)) {
             return;
         }
 
-        if (event.key === 'ArrowDown') {
+        const isArrowDown = event.key === 'ArrowDown' || event.key === 'Down' || event.code === 'ArrowDown';
+        const isArrowUp = event.key === 'ArrowUp' || event.key === 'Up' || event.code === 'ArrowUp';
+        const isSpace = event.key === ' ' || event.code === 'Space' || event.key === 'Spacebar';
+
+        if (isArrowDown || isArrowUp) {
+            this.setActiveInstance();
             event.preventDefault();
-            this.handleArrowKey(1, event.shiftKey);
-        } else if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            this.handleArrowKey(-1, event.shiftKey);
-        } else if (event.key === ' ' || event.code === 'Space') {
-            event.preventDefault();
-            if (this.focusedRowIndex >= 0 && this.focusedRowIndex < this.pagedPolicies.length) {
-                const policy = this.pagedPolicies[this.focusedRowIndex];
+
+            // If focus happened to stay on a row checkbox (e.g. via Tab), sync cursor to that row and blur
+            if (activeEl instanceof HTMLInputElement && activeEl.type === 'checkbox' && this.elRef.nativeElement.contains(activeEl)) {
+                const tr = activeEl.closest('tr[data-row-index]');
+                if (tr && this.focusedRowIndex === -1) {
+                    const rowIdx = Number(tr.getAttribute('data-row-index'));
+                    if (!isNaN(rowIdx) && rowIdx >= 0 && rowIdx < page.length) {
+                        this.focusedRowIndex = rowIdx;
+                        this.selectionAnchorIndex = rowIdx;
+                        this.selectedBeforeShift = new Set(this.selectedPolicyIds);
+                    }
+                }
+                activeEl.blur();
+            }
+
+            this.handleArrowKey(isArrowDown ? 1 : -1, event.shiftKey);
+            this.cdr.markForCheck();
+        } else if (isSpace) {
+            // Do not hijack Space on buttons or links
+            if (activeEl && (activeEl.tagName === 'BUTTON' || activeEl.tagName === 'A')) {
+                return;
+            }
+            if (activeEl instanceof HTMLInputElement && activeEl.type === 'checkbox' && this.elRef.nativeElement.contains(activeEl)) {
+                const tr = activeEl.closest('tr[data-row-index]');
+                if (tr) {
+                    const rowIdx = Number(tr.getAttribute('data-row-index'));
+                    if (!isNaN(rowIdx) && rowIdx >= 0 && rowIdx < page.length) {
+                        this.focusedRowIndex = rowIdx;
+                    }
+                }
+            }
+            if (this.focusedRowIndex >= 0 && this.focusedRowIndex < page.length) {
+                this.setActiveInstance();
+                event.preventDefault();
+                const policy = page[this.focusedRowIndex];
                 this.togglePolicySelection(policy, this.focusedRowIndex);
                 this.selectionAnchorIndex = this.focusedRowIndex;
                 this.selectedBeforeShift = new Set(this.selectedPolicyIds);
+                this.cdr.markForCheck();
             }
         } else if ((event.ctrlKey || event.metaKey) && (event.key === 'a' || event.key === 'A')) {
+            this.setActiveInstance();
             event.preventDefault();
-            this.pagedPolicies.forEach(p => {
-                if (p && p.id) this.selectedPolicyIds.add(p.id);
+            const nextSelection = new Set(this.selectedPolicyIds);
+            page.forEach(p => {
+                if (p && p.id) nextSelection.add(p.id);
             });
+            this.selectedPolicyIds = nextSelection;
             this.selectedBeforeShift = new Set(this.selectedPolicyIds);
+            this.cdr.markForCheck();
         } else if (event.key === 'Escape') {
             if (this.selectedPolicyIds.size > 0) {
                 this.clearSelection();
+                this.cdr.markForCheck();
             }
         }
     }
 
     handleArrowKey(delta: number, isShift: boolean) {
-        if (this.pagedPolicies.length === 0) return;
+        const page = this.pagedPolicies;
+        if (page.length === 0) return;
 
-        if (this.focusedRowIndex === -1) {
-            this.focusedRowIndex = delta > 0 ? 0 : this.pagedPolicies.length - 1;
-            this.selectionAnchorIndex = this.focusedRowIndex;
-            this.selectedBeforeShift = new Set(this.selectedPolicyIds);
+        if (this.focusedRowIndex < 0 || this.focusedRowIndex >= page.length) {
+            const lastSelected = this.findLastSelectedIndexOnPage();
+            if (lastSelected !== -1) {
+                this.focusedRowIndex = lastSelected;
+                this.selectionAnchorIndex = lastSelected;
+                this.selectedBeforeShift = new Set(this.selectedPolicyIds);
+            } else {
+                this.focusedRowIndex = delta > 0 ? 0 : page.length - 1;
+                this.selectionAnchorIndex = this.focusedRowIndex;
+                this.selectedBeforeShift = new Set(this.selectedPolicyIds);
 
-            if (isShift) {
-                const currentPolicy = this.pagedPolicies[this.focusedRowIndex];
-                if (currentPolicy && currentPolicy.id) {
-                    this.selectedPolicyIds.add(currentPolicy.id);
+                if (isShift) {
+                    const currentPolicy = page[this.focusedRowIndex];
+                    if (currentPolicy && currentPolicy.id) {
+                        const nextSelection = new Set(this.selectedPolicyIds);
+                        nextSelection.add(currentPolicy.id);
+                        this.selectedPolicyIds = nextSelection;
+                    }
                 }
+                this.scrollToFocusedRow();
+                return;
             }
-            this.scrollToFocusedRow();
-            return;
         }
 
         const nextIndex = this.focusedRowIndex + delta;
-        if (nextIndex < 0 || nextIndex >= this.pagedPolicies.length) {
+        if (nextIndex < 0 || nextIndex >= page.length) {
             return;
         }
 
         if (isShift) {
-            if (this.selectionAnchorIndex === -1) {
+            if (this.selectionAnchorIndex < 0 || this.selectionAnchorIndex >= page.length) {
                 this.selectionAnchorIndex = this.focusedRowIndex;
                 this.selectedBeforeShift = new Set(this.selectedPolicyIds);
-                const anchorPolicy = this.pagedPolicies[this.selectionAnchorIndex];
-                if (anchorPolicy && anchorPolicy.id) {
-                    this.selectedPolicyIds.add(anchorPolicy.id);
-                }
             }
 
             this.focusedRowIndex = nextIndex;
 
-            this.selectedPolicyIds = new Set(this.selectedBeforeShift);
+            const nextSelection = new Set(this.selectedBeforeShift);
             const start = Math.min(this.selectionAnchorIndex, this.focusedRowIndex);
             const end = Math.max(this.selectionAnchorIndex, this.focusedRowIndex);
 
             for (let i = start; i <= end; i++) {
-                const p = this.pagedPolicies[i];
+                const p = page[i];
                 if (p && p.id) {
-                    this.selectedPolicyIds.add(p.id);
+                    nextSelection.add(p.id);
                 }
             }
+            this.selectedPolicyIds = nextSelection;
         } else {
             this.focusedRowIndex = nextIndex;
             this.selectionAnchorIndex = nextIndex;
@@ -314,12 +562,14 @@ export class CustomerListComponent implements OnChanges {
     }
 
     scrollToFocusedRow() {
-        setTimeout(() => {
-            const el = document.getElementById('policy-row-' + this.focusedRowIndex);
+        const idx = this.focusedRowIndex;
+        if (idx < 0) return;
+        requestAnimationFrame(() => {
+            const el = this.elRef?.nativeElement?.querySelector(`tr[data-row-index="${idx}"]`) as HTMLElement | null;
             if (el) {
-                el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
             }
-        }, 10);
+        });
     }
 
     isAllPageSelected(): boolean {
@@ -334,32 +584,46 @@ export class CustomerListComponent implements OnChanges {
     }
 
     toggleSelectAllPage(event: any) {
+        this.setActiveInstance();
         const checked = event.target.checked;
+        const nextSelection = new Set(this.selectedPolicyIds);
         if (checked) {
             this.pagedPolicies.forEach(p => {
-                if (p && p.id) this.selectedPolicyIds.add(p.id);
+                if (p && p.id) nextSelection.add(p.id);
             });
         } else {
             this.pagedPolicies.forEach(p => {
-                if (p && p.id) this.selectedPolicyIds.delete(p.id);
+                if (p && p.id) nextSelection.delete(p.id);
             });
         }
+        this.selectedPolicyIds = nextSelection;
         this.selectedBeforeShift = new Set(this.selectedPolicyIds);
+        if (event?.target instanceof HTMLElement) {
+            event.target.blur();
+        }
     }
 
     selectAllPolicies() {
         if (!this.policies) return;
+        this.setActiveInstance();
+        const nextSelection = new Set(this.selectedPolicyIds);
         this.policies.forEach(p => {
-            if (p && p.id) this.selectedPolicyIds.add(p.id);
+            if (p && p.id) nextSelection.add(p.id);
         });
+        this.selectedPolicyIds = nextSelection;
         this.selectedBeforeShift = new Set(this.selectedPolicyIds);
+        this.blurActiveControl();
     }
 
     clearSelection() {
-        this.selectedPolicyIds.clear();
+        this.selectedPolicyIds = new Set<number>();
         this.focusedRowIndex = -1;
         this.selectionAnchorIndex = -1;
-        this.selectedBeforeShift.clear();
+        this.selectedBeforeShift = new Set<number>();
+        this.isMouseDown = false;
+        this.hasDragged = false;
+        this.dragStartIndex = -1;
+        this.blurActiveControl();
     }
 
     openBulkAssignModal() {
@@ -518,7 +782,13 @@ export class CustomerListComponent implements OnChanges {
         this.selectedPaymentFile = event.target.files[0];
     }
 
-    constructor(private apiService: ApiService, private authService: AuthService, private notificationService: NotificationService) { }
+    constructor(
+        private apiService: ApiService,
+        private authService: AuthService,
+        private notificationService: NotificationService,
+        private elRef: ElementRef,
+        private cdr: ChangeDetectorRef
+    ) { }
 
     openDetailsModal(policy: any) {
         // Show modal immediately with cached data for responsiveness

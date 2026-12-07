@@ -39,7 +39,9 @@
     </div>
 
     <div *ngIf="!loading && policies.length > 0" class="table-responsive">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle"
+               [class.is-drag-selecting]="hasDragged"
+               (dragstart)="onTableDragStart($event)">
             <thead>
                 <tr>
                     <th *ngIf="canAssign" style="width: 45px;" class="text-center">
@@ -62,7 +64,8 @@
                 </tr>
             </thead>
             <tbody>
-                <tr [id]="'policy-row-' + i" 
+                <tr [id]="instanceId + '-row-' + i"
+                    [attr.data-row-index]="i"
                     *ngFor="let policy of pagedPolicies; let i = index; trackBy: trackByPolicyNumber" 
                     [class.focused-row]="isRowFocused(i)" 
                     [class.selected-policy-row]="isPolicySelected(policy)" 
