@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 
 @Data
 @Entity
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 @Table(name = "policies", indexes = {
     @Index(name = "idx_policy_expiry", columnList = "expiry_date"),
     @Index(name = "idx_policy_status", columnList = "status"),

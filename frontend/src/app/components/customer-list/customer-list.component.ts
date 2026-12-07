@@ -506,6 +506,7 @@ export class CustomerListComponent implements OnChanges {
     policyEndorsements: any[] = [];
     policyBasePremium: number = 0;
     policyBaseAmount: number = 0;
+    availableBranches: string[] = [];
     selectedRenewalPolicy: any = null;
 
     // Renewal Logic
@@ -537,6 +538,15 @@ export class CustomerListComponent implements OnChanges {
         this.policyEndorsements = [];
         this.policyBasePremium = 0;
         this.policyBaseAmount = 0;
+
+        if (this.isAdminOnly) {
+            this.apiService.getBranches().subscribe({
+                next: (branches) => {
+                    this.availableBranches = (branches || []).filter((b: string) => b && b.trim() !== '');
+                },
+                error: (err) => console.error('Error loading branches:', err)
+            });
+        }
 
         // Fetch latest version from server to ensure fresh data
         if (policy && policy.id) {
@@ -609,6 +619,19 @@ export class CustomerListComponent implements OnChanges {
             return false;
         }
         return this.authService.hasRole('ADMIN') || this.authService.hasRole('MIS') || this.isUnderwritingManager || this.isUnderwritingUser;
+    }
+
+    get isAdminOnly(): boolean {
+        return this.authService.isAdmin() && !this.adminViewAs;
+    }
+
+    get branchDropdownOptions(): string[] {
+        const list = [...(this.availableBranches || [])];
+        const current = (this.selectedPolicyDetails?.branch || '').trim();
+        if (current && !list.some(b => b.trim().toLowerCase() === current.toLowerCase())) {
+            list.push(current);
+        }
+        return list;
     }
 
     // Role Checks for Routing
@@ -1434,7 +1457,11 @@ Renewal Due Date : ${endDate}`;
     savePolicyChanges(): void {
         if (!this.selectedPolicyDetails) return;
 
-        this.apiService.updatePolicy(this.selectedPolicyDetails.id, this.selectedPolicyDetails).subscribe({
+        const payload = { ...this.selectedPolicyDetails };
+        delete payload.reminder;
+        delete payload.teamDocuments;
+
+        this.apiService.updatePolicy(this.selectedPolicyDetails.id, payload).subscribe({
             next: (updatedPolicy) => {
                 this.notificationService.showSuccessToast('Policy details updated successfully!');
                 this.selectedPolicyDetails = updatedPolicy; // Update view

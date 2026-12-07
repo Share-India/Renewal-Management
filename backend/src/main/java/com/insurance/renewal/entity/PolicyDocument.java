@@ -8,6 +8,7 @@ import lombok.AllArgsConstructor;
 
 @Entity
 @Table(name = "policy_documents")
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

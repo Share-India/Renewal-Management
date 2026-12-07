@@ -648,8 +648,11 @@ import * as XLSX from 'xlsx';
                  <!-- Branch -->
                  <div class="col-md-6">
                     <label class="fw-bold text-muted small">Branch</label>
-                    <div *ngIf="!isEditing">{{ selectedViewPolicy.branch || '-' }}</div>
-                    <input *ngIf="isEditing" type="text" class="form-control form-control-sm" [(ngModel)]="selectedViewPolicy.branch">
+                    <div *ngIf="!isEditing || !isAdmin()">{{ selectedViewPolicy.branch || '-' }}</div>
+                    <select *ngIf="isEditing && isAdmin()" class="form-select form-select-sm" [(ngModel)]="selectedViewPolicy.branch">
+                        <option value="" disabled>Select Branch</option>
+                        <option *ngFor="let b of viewBranchDropdownOptions" [value]="b">{{ b }}</option>
+                    </select>
                  </div>
 
 
@@ -921,7 +924,7 @@ import * as XLSX from 'xlsx';
         </div>
         <div class="modal-footer">
             <button type="button" class="btn btn-secondary" (click)="closeViewModal()">Close</button>
-            <button type="button" class="btn"
+            <button *ngIf="isAdmin()" type="button" class="btn"
                 [ngClass]="isEditing ? 'btn-success' : 'btn-primary'"
                 (click)="isEditing ? savePolicyChanges() : toggleEditMode()">
                 {{ isEditing ? 'Save Changes' : 'Edit Details' }}
@@ -4080,7 +4083,10 @@ export class AdminDashboardComponent implements OnInit {
   onDataUpdated() {
     this.refreshTimelineCounts();
     this.loadStats(); // Update the top-level stats like "Today's Work Count"
-    if (this.selectedDay === 'todays-work') {
+    this.loadRenewerRecords();
+    if (this.isPospFilterActive) {
+      this.onPospFilterChange();
+    } else if (this.selectedDay === 'todays-work') {
       this.openTodaysWork();
       if (this.workProgressComponent) {
         this.workProgressComponent.refreshProgress();
@@ -5001,18 +5007,29 @@ export class AdminDashboardComponent implements OnInit {
     }
   }
 
+  get viewBranchDropdownOptions(): string[] {
+    const list = [...(this.availableBranches || [])];
+    const current = (this.selectedViewPolicy?.branch || '').trim();
+    if (current && !list.some(b => b.trim().toLowerCase() === current.toLowerCase())) {
+      list.push(current);
+    }
+    return list;
+  }
+
   savePolicyChanges(): void {
     if (!this.selectedViewPolicy) return;
 
-    this.apiService.updatePolicy(this.selectedViewPolicy.id, this.selectedViewPolicy).subscribe({
+    const payload = { ...this.selectedViewPolicy };
+    delete payload.reminder;
+    delete payload.teamDocuments;
+
+    this.apiService.updatePolicy(this.selectedViewPolicy.id, payload).subscribe({
       next: (updatedPolicy) => {
         this.notificationService.showSuccessToast('Policy details updated successfully!');
         this.selectedViewPolicy = updatedPolicy; // Update view
         this.isEditing = false;
-        // Refresh lists if needed
-        this.refreshTimelineCounts();
-        this.loadRenewerRecords();
-        if (this.selectedDate) this.onDateChange();
+        // Refresh lists & stats
+        this.onDataUpdated();
       },
       error: (err) => {
         console.error('Error updating policy:', err);

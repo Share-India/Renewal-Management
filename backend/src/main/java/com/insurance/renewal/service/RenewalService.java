@@ -2077,7 +2077,15 @@ public class RenewalService {
         Policy existingPolicy = policyRepository.findById(policyId)
                 .orElseThrow(() -> new RuntimeException("Policy not found: " + policyId));
 
-        String agentName = "Admin"; // Ideally pass this from controller/security context
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String agentName = (auth != null && auth.isAuthenticated() && auth.getName() != null
+                && !"anonymousUser".equalsIgnoreCase(auth.getName()))
+                ? auth.getName()
+                : "Admin";
+        boolean isAdminUser = auth != null && auth.isAuthenticated() && auth.getAuthorities().stream()
+                .map(a -> a.getAuthority() != null ? a.getAuthority().toUpperCase().replace("ROLE_", "").trim() : "")
+                .anyMatch(r -> r.equals("ADMIN"));
 
         // Helper for null-safe logging
         java.util.function.BiConsumer<String, String> logIfChanged = (fieldName, newValue) -> {
@@ -2315,9 +2323,13 @@ public class RenewalService {
                     agentName);
             existingPolicy.setLoginStatus(updatedPolicy.getLoginStatus());
         }
-        if (updatedPolicy.getBranch() != null && !updatedPolicy.getBranch().equals(existingPolicy.getBranch())) {
-            logChange(policyId, "Branch", existingPolicy.getBranch(), updatedPolicy.getBranch(), agentName);
-            existingPolicy.setBranch(updatedPolicy.getBranch());
+        if (isAdminUser && updatedPolicy.getBranch() != null) {
+            String trimmedBranch = updatedPolicy.getBranch().trim();
+            String existingBranch = existingPolicy.getBranch() != null ? existingPolicy.getBranch().trim() : "";
+            if (!trimmedBranch.isEmpty() && !trimmedBranch.equals(existingBranch)) {
+                logChange(policyId, "Branch", existingPolicy.getBranch(), trimmedBranch, agentName);
+                existingPolicy.setBranch(trimmedBranch);
+            }
         }
 
         return policyRepository.save(existingPolicy);
