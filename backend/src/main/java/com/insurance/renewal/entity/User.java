@@ -23,6 +23,9 @@ public class User {
     @Column(nullable = false)
     private boolean active = true; // Default to active
 
+    @Column(name = "email")
+    private String email;
+
     @Column(name = "assigned_branch", columnDefinition = "TEXT")
     private String assignedBranch;
 

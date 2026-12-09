@@ -120,6 +120,9 @@ public interface PolicyRepository extends JpaRepository<Policy, Long> {
         @Query("SELECT p FROM Policy p LEFT JOIN FETCH p.reminder r JOIN FETCH p.customer c WHERE p.routedAt = :routedAt")
         List<Policy> findPoliciesByRoutedAt(@Param("routedAt") LocalDate routedAt);
 
+        @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.reminder r LEFT JOIN FETCH p.customer c WHERE p.expiryDate = :expiryDate")
+        List<Policy> findPoliciesWithDetailsByExpiryDate(@Param("expiryDate") LocalDate expiryDate);
+
         @Query("SELECT p FROM Policy p LEFT JOIN FETCH p.reminder r JOIN FETCH p.customer c WHERE p.routedAt IN :routedAts")
         List<Policy> findPoliciesByRoutedAtIn(@Param("routedAts") List<LocalDate> routedAts);
 

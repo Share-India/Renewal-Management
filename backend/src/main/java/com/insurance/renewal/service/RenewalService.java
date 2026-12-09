@@ -1042,7 +1042,7 @@ public class RenewalService {
         boolean isReturnsView = sourceTeam != null && !sourceTeam.trim().isEmpty() && !sourceTeam.equals("null");
 
         List<Integer> specificDays = (isTeam || isReturnsView) ? 
-            Arrays.asList(0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15) :
+            Arrays.asList(0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14) :
             Arrays.asList(75, 60, 45, 30, 15, 7, 3, 2, 1, 0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -30, -45, -60, -75);
 
         if (isTeam || isReturnsView) {
@@ -1447,6 +1447,9 @@ public class RenewalService {
             policy.setExpiryDate(oldExpiryDate.plusYears(1));
             policy.setPolicyEndDate(oldExpiryDate.plusYears(1));
             policy.setPolicyIssueDate(LocalDate.now());
+            policy.setClaimsRoutedAt(null);
+            policy.setSalesRoutedAt(null);
+            policy.setUnderwritingRoutedAt(null);
         }
 
         // --- Payment & Status Logic ---
@@ -1731,6 +1734,9 @@ public class RenewalService {
             System.out.println("DEBUG: issuePolicy - Setting new Expiry Date: " + details.getExpiryDate());
             policy.setExpiryDate(details.getExpiryDate());
             policy.setPolicyEndDate(details.getExpiryDate()); // Sync End Date
+            policy.setClaimsRoutedAt(null);
+            policy.setSalesRoutedAt(null);
+            policy.setUnderwritingRoutedAt(null);
         } else {
             System.out.println("DEBUG: issuePolicy - WARNING: New Expiry Date is NULL!");
         }
@@ -2768,7 +2774,7 @@ public class RenewalService {
         boolean isReturnsView = sourceTeam != null && !sourceTeam.trim().isEmpty() && !sourceTeam.equals("null");
 
         List<Integer> buckets = (isTeam || isReturnsView) ? 
-            Arrays.asList(0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15) :
+            Arrays.asList(0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14) :
             Arrays.asList(
                 75, 60, 45, 30, 15, 7, 3, 2, 1, 0, // Pre-expiry & Today
                 -1, -2, -3, -7, -15, -30, -45, -60, -75 // Post-expiry
@@ -2822,7 +2828,7 @@ public class RenewalService {
         // Filter out policies that have ALREADY been worked on today
         java.time.LocalDateTime startOfDay = today.atStartOfDay();
 
-        LocalDate maxExpiryPast = (isTeam || isReturnsView) ? today.minusDays(15) : today.minusDays(75);
+        LocalDate maxExpiryPast = (isTeam || isReturnsView) ? today.minusDays(14) : today.minusDays(75);
 
         // Add policies from reminders (Always include if it has an active follow-up for
         // today/overdue)

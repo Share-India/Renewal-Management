@@ -403,8 +403,8 @@ export class ApiService {
     return this.http.get<any[]>(`${this.baseUrl}/routing/users`, { headers: this.getHeaders() });
   }
 
-  createTeamUser(username: string, password: string): Observable<any> {
-    return this.http.post(`${this.baseUrl}/routing/team/create-user`, { username, password }, { headers: this.getHeaders() });
+  createTeamUser(username: string, password: string, email?: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/routing/team/create-user`, { username, password, email: email ? email.trim() : '' }, { headers: this.getHeaders() });
   }
 
   private progressTrackerCache: { [key: string]: { data: any[], timestamp: number } } = {};

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, of, tap, catchError } from 'rxjs';
 import { Router } from '@angular/router';
 import { environment } from '../../environments/environment';
 
@@ -35,6 +35,23 @@ export class AuthService {
     getCurrentUser() {
         const userStr = sessionStorage.getItem(this.currentUserKey);
         return userStr ? JSON.parse(userStr) : null;
+    }
+
+    refreshCurrentUser(): Observable<any> {
+        const current = this.getCurrentUser();
+        if (!current || !current.authHeader) {
+            return of(null);
+        }
+        const headers = new HttpHeaders({ 'Authorization': current.authHeader });
+        return this.http.get<any>(`${this.baseUrl}/auth/login`, { headers }).pipe(
+            tap(freshUser => {
+                if (freshUser) {
+                    const updated = { ...freshUser, authHeader: current.authHeader };
+                    sessionStorage.setItem(this.currentUserKey, JSON.stringify(updated));
+                }
+            }),
+            catchError(() => of(current))
+        );
     }
 
     isLoggedIn(): boolean {

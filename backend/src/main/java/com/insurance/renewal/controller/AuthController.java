@@ -59,6 +59,7 @@ public class AuthController {
         response.put("role", role);
 
         userRepository.findByUsername(auth.getName()).ifPresent(user -> {
+            if (user.getEmail() != null) response.put("email", user.getEmail());
             if (user.getAssignedBranch() != null) response.put("assignedBranch", user.getAssignedBranch());
             if (user.getAssignedProductType() != null) response.put("assignedProductType", user.getAssignedProductType());
             if (user.getAssignedPremiumRange() != null) response.put("assignedPremiumRange", user.getAssignedPremiumRange());
@@ -84,6 +85,10 @@ public class AuthController {
         user.setUsername(username);
         user.setPassword(passwordEncoder.encode(password));
         user.setRole(role.startsWith("ROLE_") ? role : "ROLE_" + role);
+        String email = payload.get("email");
+        if (email != null && !email.trim().isEmpty()) {
+            user.setEmail(email.trim());
+        }
 
         if (role.contains("RENEWER")) {
             user.setAssignedBranch(payload.get("assignedBranch"));
@@ -98,6 +103,8 @@ public class AuthController {
         } else if (role.contains("CLAIMS_MANAGER") || role.contains("UNDERWRITING_MANAGER")) {
             user.setAssignedBranch(payload.get("assignedBranch"));
             user.setAssignedProductType(payload.get("assignedProductType"));
+        } else if (role.contains("SERVICING") || role.contains("MIS")) {
+            user.setAssignedBranch(payload.get("assignedBranch"));
         }
 
         try {
@@ -168,6 +175,10 @@ public class AuthController {
         return userRepository.findById(id).map(user -> {
             if (payload.containsKey("password") && payload.get("password") != null && !payload.get("password").trim().isEmpty()) {
                 user.setPassword(passwordEncoder.encode(payload.get("password")));
+            }
+            if (payload.containsKey("email")) {
+                String email = payload.get("email");
+                user.setEmail(email != null && !email.trim().isEmpty() ? email.trim() : null);
             }
             if (payload.containsKey("assignedBranch")) {
                 user.setAssignedBranch(payload.get("assignedBranch"));

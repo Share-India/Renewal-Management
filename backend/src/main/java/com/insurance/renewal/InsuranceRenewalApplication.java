@@ -69,6 +69,7 @@ public class InsuranceRenewalApplication {
 					} catch (Exception ignored) {}
 				}
 
+
 				try {
 					jdbcTemplate.execute("CREATE INDEX idx_policy_customer_code ON policies(customer_code)");
 				} catch (Exception ignored) {}
@@ -261,6 +262,67 @@ public class InsuranceRenewalApplication {
 					logger.info("Successfully checked policy_endorsements schema.");
 				} catch (Exception ex) {
 					logger.warn("Could not check/update policy_endorsements table: {}", ex.getMessage());
+				}
+
+				// 9. Ensure users.email, policies team routing milestone dates, and automated_email_logs table exist
+				try {
+					logger.info("Checking database schema for user email and automated pending-action email logs...");
+					try {
+						jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255)");
+					} catch (Exception ex) {
+						try {
+							Integer count = jdbcTemplate.queryForObject(
+								"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'email'",
+								Integer.class
+							);
+							if (count == null || count == 0) {
+								jdbcTemplate.execute("ALTER TABLE users ADD COLUMN email VARCHAR(255)");
+							}
+						} catch (Exception ignored) {}
+					}
+
+					String[] routingDateCols = {
+						"claims_routed_at DATE",
+						"sales_routed_at DATE",
+						"underwriting_routed_at DATE"
+					};
+					for (String colDef : routingDateCols) {
+						String colName = colDef.split(" ")[0];
+						try {
+							jdbcTemplate.execute("ALTER TABLE policies ADD COLUMN IF NOT EXISTS " + colDef);
+						} catch (Exception ex) {
+							try {
+								Integer count = jdbcTemplate.queryForObject(
+									"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'policies' AND COLUMN_NAME = '" + colName + "'",
+									Integer.class
+								);
+								if (count == null || count == 0) {
+									jdbcTemplate.execute("ALTER TABLE policies ADD COLUMN " + colDef);
+								}
+							} catch (Exception ignored) {}
+						}
+					}
+
+					jdbcTemplate.execute(
+						"CREATE TABLE IF NOT EXISTS automated_email_logs (" +
+						"    id BIGINT AUTO_INCREMENT PRIMARY KEY," +
+						"    policy_id BIGINT NOT NULL," +
+						"    policy_number VARCHAR(150) NULL," +
+						"    stage_code VARCHAR(80) NOT NULL," +
+						"    cycle_key VARCHAR(64) NOT NULL," +
+						"    recipient_email VARCHAR(255) NOT NULL," +
+						"    recipient_role VARCHAR(80) NULL," +
+						"    subject VARCHAR(300) NULL," +
+						"    status VARCHAR(30) NOT NULL," +
+						"    error_message TEXT NULL," +
+						"    sent_at DATETIME(6) NOT NULL," +
+						"    INDEX idx_auto_email_dedup (policy_id, stage_code, cycle_key, recipient_email)," +
+						"    INDEX idx_auto_email_sent_at (sent_at)" +
+						") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+					);
+					logger.info("Successfully checked users.email, routing date columns, and automated_email_logs schema.");
+				} catch (Exception ex) {
+					logger.warn("Could not check/update automated email schema: {}", ex.getMessage());
 				}
 			} catch (Exception e) {
 				logger.error("Error during customer_code schema update/migration: {}", e.getMessage(), e);

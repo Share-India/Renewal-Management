@@ -43,7 +43,7 @@ export class TimelineComponent implements OnInit, OnChanges {
         if ((this.userRole && (this.userRole.includes('CLAIMS') || this.userRole.includes('SALES') || this.userRole.includes('UNDERWRITING'))) || 
             (this.selectedSourceTeam && this.selectedSourceTeam.trim() !== '')) {
             this.isTeamTimeline = true;
-            this.days = [0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15];
+            this.days = [0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14];
             this.postExpiryDays = [];
         } else {
             this.isTeamTimeline = false;

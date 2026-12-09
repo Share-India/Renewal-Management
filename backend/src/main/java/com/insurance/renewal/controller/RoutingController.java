@@ -68,7 +68,15 @@ public class RoutingController {
                 String team = payload.get("targetTeam");
                 String prevTargetTeam = policy.getTargetTeam();
                 policy.setTargetTeam(team);
-                policy.setRoutedAt(java.time.LocalDate.now());
+                java.time.LocalDate today = java.time.LocalDate.now();
+                policy.setRoutedAt(today);
+                if ("CLAIMS".equalsIgnoreCase(team)) {
+                    policy.setClaimsRoutedAt(today);
+                } else if ("SALES".equalsIgnoreCase(team)) {
+                    policy.setSalesRoutedAt(today);
+                } else if ("UNDERWRITING".equalsIgnoreCase(team)) {
+                    policy.setUnderwritingRoutedAt(today);
+                }
 
 
 
@@ -469,6 +477,7 @@ public class RoutingController {
 
         String username = payload.get("username");
         String password = payload.get("password");
+        String email = payload.get("email");
 
         if (userRepository.findByUsername(username).isPresent()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Username already exists."));
@@ -479,6 +488,9 @@ public class RoutingController {
         user.setPassword(passwordEncoder.encode(password));
         user.setRole("ROLE_" + targetRole);
         user.setActive(true);
+        if (email != null && !email.trim().isEmpty()) {
+            user.setEmail(email.trim());
+        }
         userRepository.save(user);
 
         return ResponseEntity.ok(Map.of("message", "User created successfully", "username", username));
@@ -642,6 +654,13 @@ public class RoutingController {
                 if (targetTeam != null && !targetTeam.trim().isEmpty() && !"null".equalsIgnoreCase(targetTeam)) {
                     policy.setTargetTeam(targetTeam.toUpperCase());
                     policy.setRoutedAt(today);
+                    if ("CLAIMS".equalsIgnoreCase(targetTeam)) {
+                        policy.setClaimsRoutedAt(today);
+                    } else if ("SALES".equalsIgnoreCase(targetTeam)) {
+                        policy.setSalesRoutedAt(today);
+                    } else if ("UNDERWRITING".equalsIgnoreCase(targetTeam)) {
+                        policy.setUnderwritingRoutedAt(today);
+                    }
                     if ("RENEWER".equalsIgnoreCase(targetTeam)) {
                         String srcTeam = (String) payload.get("sourceTeam");
                         if (srcTeam != null && !srcTeam.trim().isEmpty() && !"null".equalsIgnoreCase(srcTeam)) {

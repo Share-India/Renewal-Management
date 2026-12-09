@@ -19,6 +19,9 @@ export class AppComponent implements OnInit {
   constructor(public authService: AuthService, public apiService: ApiService, private router: Router) { }
 
   ngOnInit() {
+    if (this.authService.isLoggedIn()) {
+      this.authService.refreshCurrentUser().subscribe();
+    }
     this.apiService.selectedSourceTeam$.subscribe(team => {
       this.selectedSourceTeam = team;
     });

@@ -174,6 +174,15 @@ public class Policy {
     @Column(name = "routed_at")
     private LocalDate routedAt;
 
+    @Column(name = "claims_routed_at")
+    private LocalDate claimsRoutedAt;
+
+    @Column(name = "sales_routed_at")
+    private LocalDate salesRoutedAt;
+
+    @Column(name = "underwriting_routed_at")
+    private LocalDate underwritingRoutedAt;
+
     @Column(name = "last_routed_from")
     private String lastRoutedFrom;
 

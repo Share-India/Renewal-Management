@@ -95,6 +95,7 @@ import { forkJoin, of, finalize } from 'rxjs';
               <select class="form-select border-start-0 fw-bold branch-select" 
                       [(ngModel)]="selectedBranch" 
                       (change)="onBranchChange()">
+                <option value="">All Branches</option>
                 <option *ngFor="let branch of availableBranches" [value]="branch">{{ branch }}</option>
               </select>
             </div>
@@ -1991,6 +1992,14 @@ import { forkJoin, of, finalize } from 'rxjs';
               <input type="text" class="form-control bg-transparent border-0 shadow-none px-2" [(ngModel)]="newMemberUsername" placeholder="e.g. john.doe">
             </div>
           </div>
+
+          <div class="mb-4">
+            <label class="form-label text-muted fw-semibold mb-2 fs-7 text-uppercase tracking-wider">Email Address</label>
+            <div class="input-group input-group-lg border rounded-3 overflow-hidden shadow-sm" style="background: var(--bs-gray-100)">
+              <span class="input-group-text bg-transparent border-0 text-primary px-3"><i class="bi bi-envelope"></i></span>
+              <input type="email" class="form-control bg-transparent border-0 shadow-none px-2" [(ngModel)]="newMemberEmail" placeholder="e.g. member@shareindia.co.in">
+            </div>
+          </div>
           
           <div class="mb-4">
             <label class="form-label text-muted fw-semibold mb-2 fs-7 text-uppercase tracking-wider">Password</label>
@@ -2480,6 +2489,7 @@ export class RenewalComponent implements OnInit {
 
   showAddMemberModal = false;
   newMemberUsername = '';
+  newMemberEmail = '';
   newMemberPassword = '';
   newMemberConfirmPassword = '';
 
@@ -2490,6 +2500,7 @@ export class RenewalComponent implements OnInit {
   closeAddMemberModal() {
     this.showAddMemberModal = false;
     this.newMemberUsername = '';
+    this.newMemberEmail = '';
     this.newMemberPassword = '';
     this.newMemberConfirmPassword = '';
   }
@@ -2500,8 +2511,13 @@ export class RenewalComponent implements OnInit {
         this.notificationService.showErrorModal('Passwords do not match!');
         return;
     }
+    const trimmedEmail = (this.newMemberEmail || '').trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        this.notificationService.showErrorModal('Please enter a valid email address.');
+        return;
+    }
 
-    this.apiService.createTeamUser(this.newMemberUsername, this.newMemberPassword).subscribe({
+    this.apiService.createTeamUser(this.newMemberUsername, this.newMemberPassword, trimmedEmail).subscribe({
         next: (res) => {
             this.notificationService.showSuccessToast(`Team member ${res.username} created successfully!`);
             this.closeAddMemberModal();
@@ -2515,24 +2531,42 @@ export class RenewalComponent implements OnInit {
 
   ngOnInit() {
     this.calculateDateRange();
+
+    const applyBranchStateFromUser = (user: any, reloadData: boolean) => {
+      const rawBranch = user?.assignedBranch;
+      const assigned = (rawBranch && rawBranch.trim() !== '' && rawBranch.trim() !== 'null')
+        ? rawBranch.split(',').map((b: string) => b.trim()).filter((b: string) => b.length > 0)
+        : [];
+
+      if (assigned.length === 1) {
+        this.availableBranches = assigned;
+        this.selectedBranch = assigned[0];
+        if (reloadData) this.reloadDashboardAfterBranchSync();
+      } else if (assigned.length > 1) {
+        this.availableBranches = assigned;
+        if (this.selectedBranch && !assigned.includes(this.selectedBranch)) {
+          this.selectedBranch = '';
+        }
+        if (reloadData) this.reloadDashboardAfterBranchSync();
+      } else {
+        // All Branches Globally
+        this.selectedBranch = '';
+        this.apiService.getBranches().subscribe(branches => {
+          if (branches && branches.length > 0) {
+            this.availableBranches = branches;
+          }
+          if (reloadData) this.reloadDashboardAfterBranchSync();
+        });
+      }
+    };
+
+    // Initialize immediately from cached session, then refresh from DB so Admin edits apply immediately
+    applyBranchStateFromUser(this.authService.getCurrentUser(), false);
     this.loadPospNames();
 
-    const user = this.authService.getCurrentUser();
-    if (user && user.assignedBranch && user.assignedBranch !== 'null') {
-      this.availableBranches = user.assignedBranch.split(',').map((b: string) => b.trim());
-      if (this.availableBranches.length > 0) {
-        this.selectedBranch = this.availableBranches[0]; // Default to first branch
-      }
-    }
-
-    this.apiService.getBranches().subscribe(branches => {
-      if (branches && branches.length > 0) {
-        if (!this.availableBranches || this.availableBranches.length === 0) {
-          this.availableBranches = branches;
-          if (!this.selectedBranch && this.availableBranches.length > 0) {
-            this.selectedBranch = this.availableBranches[0];
-          }
-        }
+    this.authService.refreshCurrentUser().subscribe(freshUser => {
+      if (freshUser) {
+        applyBranchStateFromUser(freshUser, true);
       }
     });
 
@@ -2571,6 +2605,21 @@ export class RenewalComponent implements OnInit {
         this.setTodaysWorkTab(this.todaysWorkTab);
       }
     });
+  }
+
+  reloadDashboardAfterBranchSync() {
+    this.loadPospNames();
+    this.refreshTimelineCounts();
+    this.fetchTopHighValuePolicies();
+    if (this.selectedDay === 600) {
+      this.onDaySelected(600, true);
+    } else if (this.selectedDate) {
+      this.onDateChange();
+    } else if (this.selectedDay !== 'todays-work' && this.selectedDay !== 'high-value' && this.selectedDay !== null) {
+      this.onDaySelected(this.selectedDay as number, true);
+    } else if (this.selectedDay === 'todays-work') {
+      this.setTodaysWorkTab(this.todaysWorkTab);
+    }
   }
 
   onBranchChange() {

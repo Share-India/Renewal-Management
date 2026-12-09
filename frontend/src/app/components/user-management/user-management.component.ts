@@ -35,6 +35,14 @@ import { ApiService } from '../../services/api.service';
                 <input type="text" [(ngModel)]="newUser.username" class="form-control" placeholder="e.g. john.doe">
               </div>
             </div>
+
+            <div class="form-group">
+              <label>Email Address <span class="text-muted fw-normal small">(for automated pending-action alerts)</span></label>
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                <input type="email" [(ngModel)]="newUser.email" class="form-control" placeholder="e.g. name@shareindia.co.in">
+              </div>
+            </div>
             
             <div class="form-group">
               <label>Password</label>
@@ -379,27 +387,28 @@ import { ApiService } from '../../services/api.service';
               <small class="text-muted">Manage system users, assigned branches, roles and permissions</small>
             </div>
           </div>
-          <button type="button" class="btn-close shadow-none" (click)="closeUserList()"></button>
+          <button type="button" class="edit-modal-close-btn" (click)="closeUserList()" title="Close">
+            <i class="bi bi-x-lg"></i>
+          </button>
         </div>
 
         <!-- Filter & Search Toolbar -->
         <div class="px-4 py-2.5 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <div class="position-relative flex-grow-1" style="max-width: 360px;">
-            <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
-            <input type="text" class="form-control form-control-sm ps-5 pe-4 rounded-pill border-secondary-subtle"
-                   placeholder="Search username, branch, product..."
+          <div class="users-toolbar-search flex-grow-1" style="max-width: 360px;">
+            <i class="bi bi-search text-muted"></i>
+            <input type="text" class="users-toolbar-search-input"
+                   placeholder="Search username, email, branch, product..."
                    [(ngModel)]="userSearchTerm">
-            <button *ngIf="userSearchTerm" (click)="userSearchTerm = ''"
-                    class="btn btn-sm btn-link position-absolute top-50 end-0 translate-middle-y text-muted p-0 me-2"
-                    style="line-height: 1; border: none; background: transparent;">
+            <button *ngIf="userSearchTerm" type="button" (click)="userSearchTerm = ''"
+                    class="btn btn-sm p-0 border-0 bg-transparent text-muted"
+                    style="line-height: 1;">
               <i class="bi bi-x-circle-fill"></i>
             </button>
           </div>
 
           <div class="d-flex align-items-center gap-2">
             <label class="small text-muted fw-semibold mb-0 text-nowrap">Filter Role:</label>
-            <select class="form-select form-select-sm rounded-pill border-secondary-subtle" 
-                    style="width: 175px;"
+            <select class="form-select users-toolbar-select"
                     [(ngModel)]="userRoleFilter">
               <option value="">All Roles</option>
               <option value="ADMIN">Admin</option>
@@ -407,6 +416,9 @@ import { ApiService } from '../../services/api.service';
               <option value="CLAIMS_MANAGER">Claims Manager</option>
               <option value="UNDERWRITING_MANAGER">Underwriting Manager</option>
               <option value="SALES_MANAGER">Sales Manager</option>
+              <option value="CLAIMS">Claims Member</option>
+              <option value="SALES">Sales Member</option>
+              <option value="UNDERWRITING">Underwriting Member</option>
               <option value="SERVICING">Servicing</option>
               <option value="MIS">MIS</option>
               <option value="RM">RM</option>
@@ -416,7 +428,7 @@ import { ApiService } from '../../services/api.service';
         </div>
 
         <!-- Modal Body (Table) -->
-        <div class="modal-body p-0" style="overflow-y: auto; max-height: calc(85vh - 190px);">
+        <div class="modal-body p-0" style="overflow-y: auto; overflow-x: hidden; max-height: calc(88vh - 185px);">
           <div *ngIf="loadingUsers" class="text-center py-5">
             <div class="spinner-border text-primary" role="status">
               <span class="visually-hidden">Loading...</span>
@@ -430,61 +442,74 @@ import { ApiService } from '../../services/api.service';
             <p class="small text-muted mb-0">Try adjusting your search query or filter.</p>
           </div>
 
-          <div class="table-responsive m-0" *ngIf="!loadingUsers && filteredUsers.length > 0">
+          <div class="m-0" *ngIf="!loadingUsers && filteredUsers.length > 0">
             <table class="table table-hover align-middle mb-0 user-modern-table">
               <thead>
                 <tr>
-                  <th class="ps-4" style="min-width: 170px;">Username</th>
-                  <th style="min-width: 130px;">Role</th>
-                  <th style="min-width: 280px;">Assigned Details</th>
-                  <th style="min-width: 100px;">Status</th>
-                  <th class="text-end pe-4" style="min-width: 130px;">Actions</th>
+                  <th class="ps-4" style="width: 24%;">Username</th>
+                  <th style="width: 15%;">Role</th>
+                  <th style="width: 37%;">Assigned Details</th>
+                  <th style="width: 10%;">Status</th>
+                  <th class="text-end pe-4" style="width: 14%;">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 <tr *ngFor="let user of filteredUsers">
                   <!-- Username with Avatar -->
                   <td class="ps-4">
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
                       <div class="user-avatar-circle" [ngClass]="user.active ? 'bg-primary text-white' : 'bg-secondary text-white'">
                         {{ (user.username || 'U').substring(0, 1).toUpperCase() }}
                       </div>
-                      <div>
-                        <div class="fw-bold text-dark user-select-all">{{ user.username }}</div>
-                        <div class="text-muted" style="font-size: 0.75rem;">ID #{{ user.id }}</div>
+                      <div class="min-w-0 flex-grow-1">
+                        <div class="fw-bold text-dark text-truncate user-select-all" [title]="user.username">{{ user.username }}</div>
+                        <div class="text-muted" style="font-size: 0.72rem;">ID #{{ user.id }}</div>
+                        <div *ngIf="user.email" class="text-primary text-truncate" style="font-size: 0.74rem;" [title]="user.email">
+                          <i class="bi bi-envelope me-1"></i>{{ user.email }}
+                        </div>
+                        <div *ngIf="!user.email" class="text-muted fst-italic" style="font-size: 0.71rem;">
+                          No email set
+                        </div>
                       </div>
                     </div>
                   </td>
 
                   <!-- Role Badge -->
                   <td>
-                    <span class="badge rounded-pill fw-semibold px-2.5 py-1" [ngClass]="getRoleBadgeClass(user.role)">
+                    <span class="badge rounded-pill fw-semibold px-2 py-1 user-wrap-badge" [ngClass]="getRoleBadgeClass(user.role)">
                       {{ getRoleDisplay(user.role) }}
                     </span>
                   </td>
 
                   <!-- Assigned Details -->
                   <td>
-                    <div class="d-flex flex-column gap-1" style="font-size: 0.825rem;">
+                    <div class="d-flex flex-column gap-1 min-w-0" style="font-size: 0.8rem;">
                       <!-- Branch -->
-                      <div *ngIf="user.assignedBranch" class="d-flex align-items-center gap-1 text-secondary">
-                        <i class="bi bi-geo-alt-fill text-danger flex-shrink-0"></i>
-                        <span class="fw-medium text-dark">{{ user.assignedBranch }}</span>
+                      <div *ngIf="user.assignedBranch" class="d-flex align-items-start gap-1 text-secondary">
+                        <i class="bi bi-geo-alt-fill text-danger flex-shrink-0 mt-1"></i>
+                        <span class="fw-medium text-dark text-break">{{ user.assignedBranch }}</span>
                       </div>
                       <div *ngIf="!user.assignedBranch && (user.role?.includes('RENEWER') || user.role?.includes('MANAGER'))" class="d-flex align-items-center gap-1 text-muted small">
-                        <i class="bi bi-globe text-primary"></i>
+                        <i class="bi bi-globe text-primary flex-shrink-0"></i>
                         <span>All Branches</span>
                       </div>
 
+                      <!-- Assigned Customers (Renewer Customer Mode) -->
+                      <div *ngIf="user.assignedCustomers && user.assignedCustomers !== 'null'" class="d-flex flex-wrap gap-1 align-items-center">
+                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle user-wrap-badge" [title]="user.assignedCustomers" style="cursor: help;">
+                          <i class="bi bi-person-check me-1"></i>Customers: {{ user.assignedCustomers.split(',').length > 2 ? (user.assignedCustomers.split(',').slice(0, 2).join(', ') + ' +' + (user.assignedCustomers.split(',').length - 2) + ' more') : user.assignedCustomers }}
+                        </span>
+                      </div>
+
                       <!-- Product Types -->
-                      <div *ngIf="user.assignedProductType" class="d-flex flex-wrap gap-1 align-items-center">
+                      <div *ngIf="user.assignedProductType && (!user.assignedCustomers || user.assignedCustomers === 'null')" class="d-flex flex-wrap gap-1 align-items-center">
                         <ng-container *ngIf="user.assignedProductType.split(',').length <= 3">
-                          <span class="badge bg-light text-primary border" *ngFor="let t of user.assignedProductType.split(',')">
+                          <span class="badge bg-light text-primary border user-wrap-badge" *ngFor="let t of user.assignedProductType.split(',')">
                             {{ t }}
                           </span>
                         </ng-container>
                         <ng-container *ngIf="user.assignedProductType.split(',').length > 3">
-                          <span class="badge bg-light text-primary border" *ngFor="let t of user.assignedProductType.split(',').slice(0, 2)">
+                          <span class="badge bg-light text-primary border user-wrap-badge" *ngFor="let t of user.assignedProductType.split(',').slice(0, 2)">
                             {{ t }}
                           </span>
                           <span class="badge bg-primary-subtle text-primary border border-primary-subtle" [title]="user.assignedProductType" style="cursor: help;">
@@ -492,28 +517,28 @@ import { ApiService } from '../../services/api.service';
                           </span>
                         </ng-container>
                       </div>
-                      <div *ngIf="!user.assignedProductType && (user.role?.includes('RENEWER') || user.role?.includes('MANAGER'))" class="d-flex align-items-center gap-1 text-muted small">
+                      <div *ngIf="!user.assignedProductType && (!user.assignedCustomers || user.assignedCustomers === 'null') && (user.role?.includes('RENEWER') || user.role?.includes('MANAGER'))" class="d-flex align-items-center gap-1 text-muted small">
                         <span class="badge bg-light text-secondary border">All Policy Types</span>
                       </div>
 
                       <!-- Premium Range -->
-                      <div *ngIf="user.assignedPremiumRange" class="d-flex align-items-center gap-1 text-muted small">
-                        <i class="bi bi-currency-rupee text-success"></i>
-                        <span>{{ user.assignedPremiumRange }}</span>
+                      <div *ngIf="user.assignedPremiumRange" class="d-flex align-items-start gap-1 text-muted small">
+                        <i class="bi bi-currency-rupee text-success flex-shrink-0 mt-1"></i>
+                        <span class="text-break">{{ user.assignedPremiumRange }}</span>
                       </div>
 
                       <!-- RM / POSP -->
-                      <div *ngIf="user.assignedRm" class="d-flex align-items-center gap-1 text-muted small">
-                        <i class="bi bi-person-badge"></i>
-                        <span>RM: {{ user.assignedRm }}</span>
+                      <div *ngIf="user.assignedRm" class="d-flex align-items-start gap-1 text-muted small">
+                        <i class="bi bi-person-badge flex-shrink-0 mt-1"></i>
+                        <span class="text-break" [title]="user.assignedRm">RM: {{ user.assignedRm.split(',').length > 2 ? (user.assignedRm.split(',').slice(0, 2).join(', ') + ' +' + (user.assignedRm.split(',').length - 2) + ' more') : user.assignedRm }}</span>
                       </div>
-                      <div *ngIf="user.assignedPosp" class="d-flex align-items-center gap-1 text-muted small">
-                        <i class="bi bi-person-vcard"></i>
-                        <span>POSP: {{ user.assignedPosp }}</span>
+                      <div *ngIf="user.assignedPosp" class="d-flex align-items-start gap-1 text-muted small">
+                        <i class="bi bi-person-vcard flex-shrink-0 mt-1"></i>
+                        <span class="text-break" [title]="user.assignedPosp">POSP: {{ user.assignedPosp.split(',').length > 2 ? (user.assignedPosp.split(',').slice(0, 2).join(', ') + ' +' + (user.assignedPosp.split(',').length - 2) + ' more') : user.assignedPosp }}</span>
                       </div>
 
                       <!-- All Access Fallback -->
-                      <div *ngIf="!user.assignedProductType && !user.assignedBranch && !user.assignedPremiumRange && !user.assignedRm && !user.assignedPosp" class="text-muted fst-italic">
+                      <div *ngIf="!user.assignedProductType && !user.assignedCustomers && !user.assignedBranch && !user.assignedPremiumRange && !user.assignedRm && !user.assignedPosp" class="text-muted fst-italic">
                         <span class="badge bg-light text-secondary border">All (Unrestricted)</span>
                       </div>
                     </div>
@@ -590,72 +615,293 @@ import { ApiService } from '../../services/api.service';
 
     <!-- Edit User Modal -->
     <div class="modal-overlay" *ngIf="editingUser" style="z-index: 1055;" (click)="cancelEditUser()">
-      <div class="custom-modal-content" style="max-width: 550px; border-top: 5px solid #0d6efd;" (click)="$event.stopPropagation()">
-        <div class="modal-header">
-          <h5 class="text-primary mb-0"><i class="bi bi-pencil-square me-2"></i> Edit User: {{ editingUser.username }}</h5>
-          <button class="btn-close" (click)="cancelEditUser()"></button>
+      <div class="custom-modal-content edit-user-modal"
+           [class.edit-user-modal-wide]="['RENEWER', 'CLAIMS_MANAGER', 'UNDERWRITING_MANAGER', 'RM'].includes(getCleanRole(editingUser.role))"
+           (click)="$event.stopPropagation()">
+        <!-- Modal Header -->
+        <div class="edit-modal-header d-flex align-items-center justify-content-between px-4 py-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="edit-user-avatar" [ngClass]="editingUser.active ? 'bg-primary text-white' : 'bg-secondary text-white'">
+              {{ (editingUser.username || 'U').substring(0, 1).toUpperCase() }}
+            </div>
+            <div>
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h5 class="mb-0 fw-bold text-dark">{{ editingUser.username }}</h5>
+                <span class="badge rounded-pill fw-semibold px-2.5 py-1" style="font-size: 0.72rem;" [ngClass]="getRoleBadgeClass(editingUser.role)">
+                  {{ getRoleDisplay(editingUser.role) }}
+                </span>
+              </div>
+              <small class="text-muted">Edit user profile, access scope &amp; password • ID #{{ editingUser.id }}</small>
+            </div>
+          </div>
+          <button type="button" class="edit-modal-close-btn" (click)="cancelEditUser()" title="Close">
+            <i class="bi bi-x-lg"></i>
+          </button>
         </div>
-        <div class="modal-body py-3" style="max-height: 70vh; overflow-y: auto;">
-          <div class="mb-3 d-flex align-items-center justify-content-between">
-            <span class="text-muted">Role:</span>
-            <span class="badge" [ngClass]="getRoleBadgeClass(editingUser.role)">{{ getRoleDisplay(editingUser.role) }}</span>
+
+        <!-- Modal Body -->
+        <div class="edit-modal-body px-4 py-3">
+          <!-- Section 1: Email Address -->
+          <div class="edit-section-card mb-3">
+            <div class="edit-section-title">
+              <i class="bi bi-envelope-at-fill text-primary me-2"></i>Notification Email
+            </div>
+            <div class="input-group edit-input-group">
+              <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+              <input type="email" class="form-control" [(ngModel)]="editEmail" placeholder="e.g. name@shareindia.co.in">
+            </div>
+            <small class="text-muted d-block mt-1.5" style="font-size: 0.78rem;">
+              Used for automated pending-action reminders &amp; escalation emails.
+            </small>
           </div>
 
-          <!-- Branch Filter for Agents, RM, Managers -->
-          <div class="form-group mb-3" *ngIf="['RENEWER', 'SERVICING', 'MIS', 'RM', 'CLAIMS_MANAGER', 'UNDERWRITING_MANAGER'].includes(getCleanRole(editingUser.role))">
-            <label class="fw-semibold">Assigned Branches</label>
-            <div class="product-types-container border rounded p-2 mt-1" style="max-height: 150px; overflow-y: auto; background: #fff;">
-              <div class="form-check border-bottom pb-2 mb-2">
-                <input class="form-check-input" type="checkbox" id="editSelectAllBranches" 
-                       [checked]="editAllBranchesSelected" (change)="toggleEditAllBranches($event)">
-                <label class="form-check-label fw-bold" for="editSelectAllBranches">
-                  All Branches Globally
-                </label>
+          <!-- Section 2: Access Scope (Branches, Policy Types / Customers, RM, POSP, Premium Range) -->
+          <div class="row g-3 mb-3" *ngIf="['RENEWER', 'SERVICING', 'MIS', 'RM', 'CLAIMS_MANAGER', 'UNDERWRITING_MANAGER'].includes(getCleanRole(editingUser.role))">
+            <!-- Assigned Branches -->
+            <div [ngClass]="['CLAIMS_MANAGER', 'UNDERWRITING_MANAGER', 'RENEWER', 'RM'].includes(getCleanRole(editingUser.role)) ? 'col-12 col-md-6' : 'col-12'">
+              <div class="edit-section-card h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                  <div class="edit-section-title mb-0">
+                    <i class="bi bi-geo-alt-fill text-danger me-2"></i>Assigned Branches
+                  </div>
+                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="font-size: 0.72rem;">
+                    {{ editAllBranchesSelected ? 'All Branches' : editSelectedBranches.length + ' selected' }}
+                  </span>
+                </div>
+                <div class="edit-checklist-box">
+                  <label class="edit-check-item edit-check-all" for="editSelectAllBranches">
+                    <input class="form-check-input m-0" type="checkbox" id="editSelectAllBranches"
+                           [checked]="editAllBranchesSelected" (change)="toggleEditAllBranches($event)">
+                    <span class="fw-semibold text-dark">All Branches Globally</span>
+                  </label>
+                  <label class="edit-check-item" *ngFor="let b of availableBranches; let i = index" [for]="'edit_branch_' + i">
+                    <input class="form-check-input m-0" type="checkbox" [id]="'edit_branch_' + i"
+                           [checked]="editSelectedBranches.includes(b)" (change)="toggleEditBranch(b, $event)">
+                    <span>{{ b }}</span>
+                  </label>
+                </div>
               </div>
-              <div class="form-check" *ngFor="let b of availableBranches; let i = index">
-                <input class="form-check-input" type="checkbox" [id]="'edit_branch_' + i" 
-                       [checked]="editSelectedBranches.includes(b)" (change)="toggleEditBranch(b, $event)">
-                <label class="form-check-label" [for]="'edit_branch_' + i">
-                  {{ b }}
-                </label>
+            </div>
+
+            <!-- Assigned Policy Types OR Specific Customers (for RENEWER, CLAIMS_MANAGER, UNDERWRITING_MANAGER) -->
+            <div class="col-12 col-md-6" *ngIf="['CLAIMS_MANAGER', 'UNDERWRITING_MANAGER', 'RENEWER'].includes(getCleanRole(editingUser.role))">
+              <div class="edit-section-card h-100">
+                <!-- Mode Switcher for Renewer -->
+                <div *ngIf="getCleanRole(editingUser.role) === 'RENEWER'" class="d-flex align-items-center justify-content-between gap-2 mb-2 pb-2 border-bottom">
+                  <span class="text-muted fw-semibold" style="font-size: 0.76rem;">Assign By:</span>
+                  <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn" [ngClass]="editAssignmentMode === 'product' ? 'btn-primary' : 'btn-outline-secondary'" style="font-size: 0.75rem; padding: 3px 10px;" (click)="setEditAssignmentMode('product')">
+                      Policy Types
+                    </button>
+                    <button type="button" class="btn" [ngClass]="editAssignmentMode === 'customer' ? 'btn-primary' : 'btn-outline-secondary'" style="font-size: 0.75rem; padding: 3px 10px;" (click)="setEditAssignmentMode('customer')">
+                      Specific Customers
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Policy Types Mode -->
+                <ng-container *ngIf="getCleanRole(editingUser.role) !== 'RENEWER' || editAssignmentMode === 'product'">
+                  <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="edit-section-title mb-0">
+                      <i class="bi bi-shield-check text-success me-2"></i>Assigned Policy Types
+                    </div>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.72rem;">
+                      {{ editAllProductTypesSelected ? 'All Types' : editSelectedProductTypes.length + ' selected' }}
+                    </span>
+                  </div>
+                  <div class="edit-search-wrapper mb-2">
+                    <i class="bi bi-search edit-search-icon"></i>
+                    <input type="text" class="edit-search-input" placeholder="Search policy types..." [(ngModel)]="editProductTypeSearchTerm">
+                  </div>
+                  <div class="edit-checklist-box" style="max-height: 162px;">
+                    <label class="edit-check-item edit-check-all" for="editSelectAllMgrProducts">
+                      <input class="form-check-input m-0" type="checkbox" id="editSelectAllMgrProducts"
+                             [checked]="editAllProductTypesSelected" (change)="toggleEditAllProductTypes($event)">
+                      <span class="fw-semibold text-dark">All Policy Types</span>
+                    </label>
+                    <label class="edit-check-item" *ngFor="let type of editFilteredProductTypes; let i = index" [for]="'edit_mgr_type_' + i">
+                      <input class="form-check-input m-0" type="checkbox" [id]="'edit_mgr_type_' + i"
+                             [checked]="editSelectedProductTypes.includes(type)" (change)="toggleEditProductType(type, $event)">
+                      <span>{{ type }}</span>
+                    </label>
+                  </div>
+                </ng-container>
+
+                <!-- Specific Customers Mode (Renewer only) -->
+                <ng-container *ngIf="getCleanRole(editingUser.role) === 'RENEWER' && editAssignmentMode === 'customer'">
+                  <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="edit-section-title mb-0">
+                      <i class="bi bi-people-fill text-warning me-2"></i>Assigned Customers
+                    </div>
+                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill" style="font-size: 0.72rem;">
+                      {{ editSelectedCustomers.length }} selected
+                    </span>
+                  </div>
+                  <div class="edit-search-wrapper mb-2">
+                    <i class="bi bi-search edit-search-icon"></i>
+                    <input type="text" class="edit-search-input" placeholder="Search customers..." [(ngModel)]="editCustomerSearchTerm">
+                  </div>
+                  <div class="edit-checklist-box" style="max-height: 162px;">
+                    <div *ngIf="editLoadingCustomers" class="text-center py-3 text-muted small">
+                      <div class="spinner-border spinner-border-sm text-primary me-1"></div> Loading customers...
+                    </div>
+                    <div *ngIf="!editLoadingCustomers && editAvailableCustomers.length === 0" class="text-center py-3 text-muted small">
+                      Select a branch on the left to load customers.
+                    </div>
+                    <ng-container *ngIf="!editLoadingCustomers && editAvailableCustomers.length > 0">
+                      <label class="edit-check-item edit-check-all" for="editSelectAllCustomers">
+                        <input class="form-check-input m-0" type="checkbox" id="editSelectAllCustomers"
+                               [checked]="editAllCustomersSelected" (change)="toggleEditAllCustomers($event)">
+                        <span class="fw-semibold text-dark">All Customers</span>
+                      </label>
+                      <label class="edit-check-item" *ngFor="let cust of editFilteredCustomers; let i = index" [for]="'edit_cust_' + i">
+                        <input class="form-check-input m-0" type="checkbox" [id]="'edit_cust_' + i"
+                               [checked]="editSelectedCustomers.includes(cust)" (change)="toggleEditCustomer(cust, $event)">
+                        <span>{{ cust }}</span>
+                      </label>
+                    </ng-container>
+                  </div>
+                </ng-container>
+              </div>
+            </div>
+
+            <!-- Assigned Relationship Managers (RM role only) -->
+            <div class="col-12 col-md-6" *ngIf="getCleanRole(editingUser.role) === 'RM'">
+              <div class="edit-section-card h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                  <div class="edit-section-title mb-0">
+                    <i class="bi bi-person-badge text-primary me-2"></i>Assigned RM Names
+                  </div>
+                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="font-size: 0.72rem;">
+                    {{ editSelectedRms.length === 0 ? 'All RMs' : editSelectedRms.length + ' selected' }}
+                  </span>
+                </div>
+                <div class="edit-search-wrapper mb-2">
+                  <i class="bi bi-search edit-search-icon"></i>
+                  <input type="text" class="edit-search-input" placeholder="Search RM names..." [(ngModel)]="editRmSearchTerm">
+                </div>
+                <div class="edit-checklist-box" style="max-height: 162px;">
+                  <div *ngIf="editLoadingRms" class="text-center py-3 text-muted small">
+                    <div class="spinner-border spinner-border-sm text-primary me-1"></div> Loading RMs...
+                  </div>
+                  <div *ngIf="!editLoadingRms && editAvailableRms.length === 0" class="text-center py-3 text-muted small">
+                    Select a branch to view RM names.
+                  </div>
+                  <ng-container *ngIf="!editLoadingRms && editAvailableRms.length > 0">
+                    <label class="edit-check-item edit-check-all" for="editSelectAllRms">
+                      <input class="form-check-input m-0" type="checkbox" id="editSelectAllRms"
+                             [checked]="editAllRmsSelected" (change)="toggleEditAllRms($event)">
+                      <span class="fw-semibold text-dark">All Relationship Managers</span>
+                    </label>
+                    <label class="edit-check-item" *ngFor="let rm of editFilteredRms; let i = index" [for]="'edit_rm_' + i">
+                      <input class="form-check-input m-0" type="checkbox" [id]="'edit_rm_' + i"
+                             [checked]="editSelectedRms.includes(rm)" (change)="toggleEditRm(rm, $event)">
+                      <span>{{ rm }}</span>
+                    </label>
+                  </ng-container>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- Policy Type Selection for Managers & Renewer -->
-          <div class="form-group mb-3" *ngIf="['CLAIMS_MANAGER', 'UNDERWRITING_MANAGER', 'RENEWER'].includes(getCleanRole(editingUser.role))">
-            <label class="fw-semibold">Assigned Policy Types</label>
-            <div class="product-types-container border rounded p-2 mt-1" style="max-height: 180px; overflow-y: auto; background: #fff;">
-              <div class="mb-2">
-                <input type="text" class="form-control form-control-sm" placeholder="Search policy types..." [(ngModel)]="editProductTypeSearchTerm">
+          <!-- Assigned Premium Range (Renewer only) -->
+          <div class="edit-section-card mb-3" *ngIf="getCleanRole(editingUser.role) === 'RENEWER'">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="edit-section-title mb-0">
+                <i class="bi bi-currency-rupee text-success me-2"></i>Assigned Premium Range
               </div>
-              <div class="form-check border-bottom pb-2 mb-2">
-                <input class="form-check-input" type="checkbox" id="editSelectAllMgrProducts" 
-                       [checked]="editAllProductTypesSelected" (change)="toggleEditAllProductTypes($event)">
-                <label class="form-check-label fw-bold" for="editSelectAllMgrProducts">
-                  All Policy Types
-                </label>
-              </div>
-              <div class="form-check" *ngFor="let type of editFilteredProductTypes; let i = index">
-                <input class="form-check-input" type="checkbox" [id]="'edit_mgr_type_' + i" 
-                       [checked]="editSelectedProductTypes.includes(type)" (change)="toggleEditProductType(type, $event)">
-                <label class="form-check-label" [for]="'edit_mgr_type_' + i">
-                  {{ type }}
-                </label>
-              </div>
+              <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.72rem;">
+                {{ editAllPremiumRangesSelected || editSelectedPremiumRanges.length === 0 ? 'All Ranges' : editSelectedPremiumRanges.length + ' selected' }}
+              </span>
+            </div>
+            <div class="d-flex flex-wrap gap-3 align-items-center">
+              <label class="d-inline-flex align-items-center gap-2 mb-0 fw-semibold text-dark" style="cursor: pointer; font-size: 0.86rem;" for="editPremiumAll">
+                <input class="form-check-input m-0" type="checkbox" id="editPremiumAll"
+                       [checked]="editAllPremiumRangesSelected" (change)="toggleEditAllPremiumRanges($event)">
+                All Ranges
+              </label>
+              <label class="d-inline-flex align-items-center gap-2 mb-0 text-secondary" style="cursor: pointer; font-size: 0.86rem;" *ngFor="let range of availablePremiumRanges; let i = index" [for]="'edit_prem_' + i">
+                <input class="form-check-input m-0" type="checkbox" [id]="'edit_prem_' + i"
+                       [checked]="editSelectedPremiumRanges.includes(range)" (change)="toggleEditPremiumRange(range, $event)">
+                {{ range }}
+              </label>
             </div>
           </div>
 
-          <!-- Password Reset (Optional) -->
-          <div class="form-group mb-2">
-            <label class="fw-semibold">New Password <span class="text-muted fw-normal">(optional - leave blank to keep unchanged)</span></label>
-            <input type="password" class="form-control" [(ngModel)]="editNewPassword" placeholder="••••••••">
+          <!-- Assigned POSP Names (POSP role only) -->
+          <div class="edit-section-card mb-3" *ngIf="getCleanRole(editingUser.role) === 'POSP'">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="edit-section-title mb-0">
+                <i class="bi bi-person-vcard text-primary me-2"></i>Assigned POSP Names
+              </div>
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="font-size: 0.72rem;">
+                {{ editSelectedPosps.length === 0 ? 'All POSPs' : editSelectedPosps.length + ' selected' }}
+              </span>
+            </div>
+            <div class="edit-search-wrapper mb-2">
+              <i class="bi bi-search edit-search-icon"></i>
+              <input type="text" class="edit-search-input" placeholder="Search POSP names..." [(ngModel)]="editPospSearchTerm">
+            </div>
+            <div class="edit-checklist-box" style="max-height: 170px;">
+              <label class="edit-check-item edit-check-all" for="editSelectAllPosps">
+                <input class="form-check-input m-0" type="checkbox" id="editSelectAllPosps"
+                       [checked]="editAllPospsSelected" (change)="toggleEditAllPosps($event)">
+                <span class="fw-semibold text-dark">All POSP Names</span>
+              </label>
+              <label class="edit-check-item" *ngFor="let posp of editFilteredPosps; let i = index" [for]="'edit_posp_' + i">
+                <input class="form-check-input m-0" type="checkbox" [id]="'edit_posp_' + i"
+                       [checked]="editSelectedPosps.includes(posp)" (change)="toggleEditPosp(posp, $event)">
+                <span>{{ posp }}</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Section 3: Reset Password (Optional) -->
+          <div class="edit-section-card">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-1 mb-2">
+              <div class="edit-section-title mb-0">
+                <i class="bi bi-key-fill text-warning me-2"></i>Reset Password
+              </div>
+              <span class="text-muted" style="font-size: 0.76rem;">Optional — leave blank to keep current password</span>
+            </div>
+            <div class="row g-3">
+              <div class="col-12 col-md-6">
+                <label class="edit-field-label">New Password</label>
+                <div class="input-group edit-input-group">
+                  <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                  <input [type]="showEditPassword ? 'text' : 'password'" class="form-control" [(ngModel)]="editNewPassword" placeholder="Enter new password" autocomplete="new-password">
+                  <button type="button" class="btn btn-outline-secondary edit-eye-btn" (click)="showEditPassword = !showEditPassword" [title]="showEditPassword ? 'Hide password' : 'Show password'">
+                    <i class="bi" [ngClass]="showEditPassword ? 'bi-eye-slash' : 'bi-eye'"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="col-12 col-md-6">
+                <label class="edit-field-label">Confirm New Password</label>
+                <div class="input-group edit-input-group">
+                  <span class="input-group-text"><i class="bi bi-shield-lock"></i></span>
+                  <input [type]="showEditConfirmPassword ? 'text' : 'password'" class="form-control" [(ngModel)]="editConfirmPassword" placeholder="Re-enter new password" autocomplete="new-password">
+                  <button type="button" class="btn btn-outline-secondary edit-eye-btn" (click)="showEditConfirmPassword = !showEditConfirmPassword" [title]="showEditConfirmPassword ? 'Hide password' : 'Show password'">
+                    <i class="bi" [ngClass]="showEditConfirmPassword ? 'bi-eye-slash' : 'bi-eye'"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div *ngIf="(editNewPassword || editConfirmPassword) && editNewPassword !== editConfirmPassword" class="text-danger small mt-2 d-flex align-items-center gap-1">
+              <i class="bi bi-exclamation-circle-fill"></i> Passwords do not match.
+            </div>
+            <div *ngIf="editNewPassword && editNewPassword.trim().length > 0 && editNewPassword.trim().length < 4" class="text-warning small mt-2 d-flex align-items-center gap-1" style="color: #b45309 !important;">
+              <i class="bi bi-info-circle-fill"></i> Password must be at least 4 characters long.
+            </div>
           </div>
         </div>
-        <div class="modal-footer border-top-0 pt-0 gap-2">
-          <button class="btn btn-light" (click)="cancelEditUser()">Cancel</button>
-          <button class="btn btn-primary" (click)="saveEditUser()" [disabled]="editSaving">
-            <span *ngIf="!editSaving"><i class="bi bi-check-lg me-1"></i> Save Changes</span>
+
+        <!-- Modal Footer -->
+        <div class="edit-modal-footer d-flex align-items-center justify-content-end gap-2 px-4 py-3">
+          <button type="button" class="btn btn-light border px-4 py-2 rounded-3 fw-medium text-secondary" (click)="cancelEditUser()">
+            Cancel
+          </button>
+          <button type="button" class="btn edit-save-btn px-4 py-2 rounded-3 fw-semibold" (click)="saveEditUser()" [disabled]="editSaving">
+            <span *ngIf="!editSaving"><i class="bi bi-check2-circle me-1"></i> Save Changes</span>
             <span *ngIf="editSaving" class="spinner-border spinner-border-sm"></span>
           </button>
         </div>
@@ -780,13 +1026,45 @@ import { ApiService } from '../../services/api.service';
 
     /* Modern System Users Modal */
     .users-list-modal {
-      width: 95vw !important;
-      max-width: 980px !important;
-      max-height: 88vh !important;
+      width: 96vw !important;
+      max-width: 1120px !important;
+      max-height: 90vh !important;
       border-radius: 16px !important;
       overflow: hidden;
       box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
       border: 1px solid #e2e8f0;
+    }
+    .users-toolbar-search {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 14px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .users-toolbar-search:focus-within {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+    .users-toolbar-search-input {
+      border: none;
+      outline: none;
+      background: transparent;
+      width: 100%;
+      font-size: 0.875rem;
+      color: #1e293b;
+      padding: 0;
+    }
+    .users-toolbar-select {
+      width: 185px;
+      height: 38px;
+      padding: 6px 32px 6px 14px !important;
+      font-size: 0.875rem !important;
+      border-radius: 999px;
+      border-color: #cbd5e1;
     }
     .modal-icon-circle {
       width: 40px; height: 40px; border-radius: 10px;
@@ -800,23 +1078,38 @@ import { ApiService } from '../../services/api.service';
     .status-indicator-dot {
       width: 6px; height: 6px; border-radius: 50%; display: inline-block;
     }
+    .user-modern-table {
+      table-layout: fixed;
+      width: 100%;
+    }
     .user-modern-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
       background-color: #f8fafc;
       color: #475569;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      padding: 12px 16px;
+      padding: 12px 12px;
       border-bottom: 2px solid #e2e8f0;
     }
     .user-modern-table tbody td {
-      padding: 12px 16px;
+      padding: 12px 12px;
       border-bottom: 1px solid #f1f5f9;
       vertical-align: middle;
+      overflow-wrap: break-word;
     }
     .user-modern-table tbody tr:hover {
       background-color: #f8fafc;
+    }
+    .user-wrap-badge {
+      white-space: normal !important;
+      word-break: break-word;
+      text-align: left;
+      line-height: 1.35;
+      max-width: 100%;
     }
     .btn-action {
       width: 32px; height: 32px; padding: 0;
@@ -837,11 +1130,171 @@ import { ApiService } from '../../services/api.service';
     .btn-action-delete { color: #dc2626; border-color: #fecaca; }
     .btn-action-delete:hover { background-color: #fef2f2; border-color: #ef4444; color: #b91c1c; }
 
+    /* Polished Edit User Modal */
+    .edit-user-modal {
+      width: 94vw !important;
+      max-width: 580px !important;
+      max-height: 90vh !important;
+      border-radius: 16px !important;
+      overflow: hidden;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.28) !important;
+    }
+    .edit-user-modal-wide {
+      max-width: 780px !important;
+    }
+    .edit-modal-header {
+      background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .edit-user-avatar {
+      width: 42px; height: 42px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.05rem; font-weight: 700; flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.2);
+    }
+    .edit-modal-close-btn {
+      width: 34px; height: 34px; border-radius: 10px;
+      border: 1px solid #e2e8f0; background: #ffffff; color: #64748b;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .edit-modal-close-btn:hover {
+      background: #fee2e2; border-color: #fecaca; color: #dc2626;
+    }
+    .edit-modal-body {
+      background: #f8fafc;
+      overflow-y: auto;
+      flex: 1 1 auto;
+    }
+    .edit-section-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .edit-section-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+    }
+    .edit-field-label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 6px;
+    }
+    .edit-input-group .input-group-text {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      color: #64748b;
+      padding: 8px 12px;
+    }
+    .edit-input-group .form-control {
+      padding: 9px 12px;
+      font-size: 0.9rem;
+      border-color: #cbd5e1;
+    }
+    .edit-search-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 11px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .edit-search-wrapper:focus-within {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+    .edit-search-icon {
+      color: #64748b;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+    }
+    .edit-search-input {
+      border: none;
+      outline: none;
+      background: transparent;
+      width: 100%;
+      font-size: 0.85rem;
+      color: #1e293b;
+      padding: 0;
+    }
+    .edit-search-input::placeholder {
+      color: #94a3b8;
+    }
+    .edit-eye-btn {
+      border-color: #cbd5e1;
+      background: #ffffff;
+      color: #64748b;
+      padding: 0 11px;
+    }
+    .edit-eye-btn:hover {
+      background: #f1f5f9;
+      color: #1e293b;
+    }
+    .edit-checklist-box {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      max-height: 200px;
+      overflow-y: auto;
+      background: #ffffff;
+      padding: 4px;
+    }
+    .edit-check-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      color: #334155;
+      cursor: pointer;
+      margin: 0;
+      transition: background-color 0.12s ease;
+    }
+    .edit-check-item:hover {
+      background: #f1f5f9;
+    }
+    .edit-check-all {
+      border-bottom: 1px solid #e2e8f0;
+      border-radius: 6px 6px 0 0;
+      margin-bottom: 4px;
+      padding-bottom: 8px;
+      background: #f8fafc;
+    }
+    .edit-modal-footer {
+      background: #ffffff;
+      border-top: 1px solid #e2e8f0;
+    }
+    .edit-save-btn {
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+      border: none;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+      transition: all 0.15s ease;
+    }
+    .edit-save-btn:hover:not(:disabled) {
+      background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+
   `]
 })
 export class UserManagementComponent implements OnInit {
   newUser: any = { 
     username: '', 
+    email: '',
     password: '', 
     role: 'RENEWER',
     assignedBranch: '',
@@ -1126,18 +1579,20 @@ export class UserManagementComponent implements OnInit {
   get filteredUsers(): any[] {
     if (!this.users) return [];
     return this.users.filter(u => {
-      if (this.userRoleFilter && !u.role.toUpperCase().includes(this.userRoleFilter.toUpperCase())) {
+      if (this.userRoleFilter && this.getCleanRole(u.role).toUpperCase() !== this.userRoleFilter.toUpperCase()) {
         return false;
       }
       if (this.userSearchTerm && this.userSearchTerm.trim()) {
         const q = this.userSearchTerm.toLowerCase().trim();
         const usernameMatch = (u.username || '').toLowerCase().includes(q);
+        const emailMatch = (u.email || '').toLowerCase().includes(q);
         const roleMatch = (u.role || '').toLowerCase().includes(q);
         const branchMatch = (u.assignedBranch || '').toLowerCase().includes(q);
         const productMatch = (u.assignedProductType || '').toLowerCase().includes(q);
+        const customerMatch = (u.assignedCustomers || '').toLowerCase().includes(q);
         const pospMatch = (u.assignedPosp || '').toLowerCase().includes(q);
         const rmMatch = (u.assignedRm || '').toLowerCase().includes(q);
-        return usernameMatch || roleMatch || branchMatch || productMatch || pospMatch || rmMatch;
+        return usernameMatch || emailMatch || roleMatch || branchMatch || productMatch || customerMatch || pospMatch || rmMatch;
       }
       return true;
     });
@@ -1230,10 +1685,26 @@ export class UserManagementComponent implements OnInit {
   }
 
   editingUser: any = null;
+  editEmail: string = '';
   editSelectedBranches: string[] = [];
   editSelectedProductTypes: string[] = [];
   editProductTypeSearchTerm: string = '';
+  editAssignmentMode: 'product' | 'customer' = 'product';
+  editAvailableCustomers: string[] = [];
+  editSelectedCustomers: string[] = [];
+  editCustomerSearchTerm: string = '';
+  editLoadingCustomers: boolean = false;
+  editSelectedPremiumRanges: string[] = [];
+  editAvailableRms: string[] = [];
+  editSelectedRms: string[] = [];
+  editRmSearchTerm: string = '';
+  editLoadingRms: boolean = false;
+  editSelectedPosps: string[] = [];
+  editPospSearchTerm: string = '';
   editNewPassword: string = '';
+  editConfirmPassword: string = '';
+  showEditPassword: boolean = false;
+  showEditConfirmPassword: boolean = false;
   editSaving: boolean = false;
 
   getCleanRole(role: string): string {
@@ -1247,7 +1718,7 @@ export class UserManagementComponent implements OnInit {
   }
 
   get editAllBranchesSelected(): boolean {
-    return this.editSelectedBranches.length === this.availableBranches.length;
+    return this.availableBranches.length > 0 && this.editSelectedBranches.length === this.availableBranches.length;
   }
 
   toggleEditBranch(branch: string, event: any) {
@@ -1256,6 +1727,7 @@ export class UserManagementComponent implements OnInit {
     } else {
       this.editSelectedBranches = this.editSelectedBranches.filter(b => b !== branch);
     }
+    this.onEditBranchesChanged();
   }
 
   toggleEditAllBranches(event: any) {
@@ -1263,6 +1735,172 @@ export class UserManagementComponent implements OnInit {
       this.editSelectedBranches = [...this.availableBranches];
     } else {
       this.editSelectedBranches = [];
+    }
+    this.onEditBranchesChanged();
+  }
+
+  onEditBranchesChanged() {
+    if (!this.editingUser) return;
+    const cleanRole = this.getCleanRole(this.editingUser.role);
+    if (cleanRole === 'RENEWER' && this.editAssignmentMode === 'customer') {
+      this.loadEditCustomersForBranch(true);
+    } else if (cleanRole === 'RM') {
+      this.loadEditRmNamesForBranch(true);
+    }
+  }
+
+  setEditAssignmentMode(mode: 'product' | 'customer') {
+    this.editAssignmentMode = mode;
+    if (mode === 'customer') {
+      this.loadEditCustomersForBranch(true);
+    }
+  }
+
+  get editAllCustomersSelected(): boolean {
+    return this.editAvailableCustomers.length > 0 && this.editSelectedCustomers.length === this.editAvailableCustomers.length;
+  }
+
+  get editFilteredCustomers(): string[] {
+    if (!this.editCustomerSearchTerm.trim()) return this.editAvailableCustomers;
+    const q = this.editCustomerSearchTerm.toLowerCase().trim();
+    return this.editAvailableCustomers.filter(c => c.toLowerCase().includes(q));
+  }
+
+  toggleEditCustomer(cust: string, event: any) {
+    if (event.target.checked) {
+      if (!this.editSelectedCustomers.includes(cust)) this.editSelectedCustomers.push(cust);
+    } else {
+      this.editSelectedCustomers = this.editSelectedCustomers.filter(c => c !== cust);
+    }
+  }
+
+  toggleEditAllCustomers(event: any) {
+    if (event.target.checked) {
+      this.editSelectedCustomers = [...this.editAvailableCustomers];
+    } else {
+      this.editSelectedCustomers = [];
+    }
+  }
+
+  loadEditCustomersForBranch(preserveSelected: boolean) {
+    if (this.editSelectedBranches.length === 0) {
+      this.editAvailableCustomers = preserveSelected ? [...this.editSelectedCustomers] : [];
+      return;
+    }
+    this.editLoadingCustomers = true;
+    const joined = this.editSelectedBranches.join(',');
+    this.apiService.getCustomersByBranch(joined).subscribe({
+      next: (customers) => {
+        const list = customers || [];
+        if (preserveSelected) {
+          this.editSelectedCustomers.forEach(c => {
+            if (!list.includes(c)) list.unshift(c);
+          });
+        }
+        this.editAvailableCustomers = list;
+        this.editLoadingCustomers = false;
+      },
+      error: () => {
+        this.editAvailableCustomers = preserveSelected ? [...this.editSelectedCustomers] : [];
+        this.editLoadingCustomers = false;
+      }
+    });
+  }
+
+  get editAllPremiumRangesSelected(): boolean {
+    return this.availablePremiumRanges.length > 0 && this.editSelectedPremiumRanges.length === this.availablePremiumRanges.length;
+  }
+
+  toggleEditPremiumRange(range: string, event: any) {
+    if (event.target.checked) {
+      if (!this.editSelectedPremiumRanges.includes(range)) this.editSelectedPremiumRanges.push(range);
+    } else {
+      this.editSelectedPremiumRanges = this.editSelectedPremiumRanges.filter(r => r !== range);
+    }
+  }
+
+  toggleEditAllPremiumRanges(event: any) {
+    if (event.target.checked) {
+      this.editSelectedPremiumRanges = [...this.availablePremiumRanges];
+    } else {
+      this.editSelectedPremiumRanges = [];
+    }
+  }
+
+  get editAllRmsSelected(): boolean {
+    return this.editAvailableRms.length > 0 && this.editSelectedRms.length === this.editAvailableRms.length;
+  }
+
+  get editFilteredRms(): string[] {
+    if (!this.editRmSearchTerm.trim()) return this.editAvailableRms;
+    const q = this.editRmSearchTerm.toLowerCase().trim();
+    return this.editAvailableRms.filter(r => r.toLowerCase().includes(q));
+  }
+
+  toggleEditRm(rm: string, event: any) {
+    if (event.target.checked) {
+      if (!this.editSelectedRms.includes(rm)) this.editSelectedRms.push(rm);
+    } else {
+      this.editSelectedRms = this.editSelectedRms.filter(r => r !== rm);
+    }
+  }
+
+  toggleEditAllRms(event: any) {
+    if (event.target.checked) {
+      this.editSelectedRms = [...this.editAvailableRms];
+    } else {
+      this.editSelectedRms = [];
+    }
+  }
+
+  loadEditRmNamesForBranch(preserveSelected: boolean) {
+    if (this.editSelectedBranches.length === 0) {
+      this.editAvailableRms = preserveSelected ? [...this.editSelectedRms] : [];
+      return;
+    }
+    this.editLoadingRms = true;
+    const joined = this.editSelectedBranches.join(',');
+    this.apiService.getRmNames(joined).subscribe({
+      next: (names) => {
+        const list = names || [];
+        if (preserveSelected) {
+          this.editSelectedRms.forEach(r => {
+            if (!list.includes(r)) list.unshift(r);
+          });
+        }
+        this.editAvailableRms = list;
+        this.editLoadingRms = false;
+      },
+      error: () => {
+        this.editAvailableRms = preserveSelected ? [...this.editSelectedRms] : [];
+        this.editLoadingRms = false;
+      }
+    });
+  }
+
+  get editAllPospsSelected(): boolean {
+    return this.availablePospNames.length > 0 && this.editSelectedPosps.length === this.availablePospNames.length;
+  }
+
+  get editFilteredPosps(): string[] {
+    if (!this.editPospSearchTerm.trim()) return this.availablePospNames;
+    const q = this.editPospSearchTerm.toLowerCase().trim();
+    return this.availablePospNames.filter(p => p.toLowerCase().includes(q));
+  }
+
+  toggleEditPosp(posp: string, event: any) {
+    if (event.target.checked) {
+      if (!this.editSelectedPosps.includes(posp)) this.editSelectedPosps.push(posp);
+    } else {
+      this.editSelectedPosps = this.editSelectedPosps.filter(p => p !== posp);
+    }
+  }
+
+  toggleEditAllPosps(event: any) {
+    if (event.target.checked) {
+      this.editSelectedPosps = [...this.availablePospNames];
+    } else {
+      this.editSelectedPosps = [];
     }
   }
 
@@ -1288,41 +1926,131 @@ export class UserManagementComponent implements OnInit {
 
   openEditUser(user: any) {
     this.editingUser = user;
-    if (user.assignedBranch && user.assignedBranch.trim()) {
+    this.editEmail = user.email || '';
+    const cleanRole = this.getCleanRole(user.role);
+
+    if (user.assignedBranch && user.assignedBranch.trim() && user.assignedBranch.trim() !== 'null') {
       this.editSelectedBranches = user.assignedBranch.split(',').map((s: string) => s.trim()).filter((s: string) => s.length > 0);
     } else {
       this.editSelectedBranches = [...this.availableBranches];
     }
-    if (user.assignedProductType && user.assignedProductType.trim()) {
+
+    if (user.assignedProductType && user.assignedProductType.trim() && user.assignedProductType.trim() !== 'null') {
       this.editSelectedProductTypes = user.assignedProductType.split(',').map((s: string) => s.trim()).filter((s: string) => s.length > 0);
     } else {
       this.editSelectedProductTypes = [...this.availableProductTypes];
     }
+
+    if (user.assignedCustomers && user.assignedCustomers.trim() && user.assignedCustomers.trim() !== 'null') {
+      this.editAssignmentMode = 'customer';
+      this.editSelectedCustomers = user.assignedCustomers.split(',').map((s: string) => s.trim()).filter((s: string) => s.length > 0);
+    } else {
+      this.editAssignmentMode = 'product';
+      this.editSelectedCustomers = [];
+    }
+
+    if (user.assignedPremiumRange && user.assignedPremiumRange.trim() && user.assignedPremiumRange.trim() !== 'null') {
+      this.editSelectedPremiumRanges = this.availablePremiumRanges.filter(r => user.assignedPremiumRange.includes(r));
+    } else {
+      this.editSelectedPremiumRanges = [...this.availablePremiumRanges];
+    }
+
+    if (user.assignedRm && user.assignedRm.trim() && user.assignedRm.trim() !== 'null') {
+      this.editSelectedRms = user.assignedRm.split(',').map((s: string) => s.trim()).filter((s: string) => s.length > 0);
+    } else {
+      this.editSelectedRms = [];
+    }
+
+    if (user.assignedPosp && user.assignedPosp.trim() && user.assignedPosp.trim() !== 'null') {
+      this.editSelectedPosps = user.assignedPosp.split(',').map((s: string) => s.trim()).filter((s: string) => s.length > 0);
+    } else {
+      this.editSelectedPosps = [];
+    }
+
     this.editProductTypeSearchTerm = '';
+    this.editCustomerSearchTerm = '';
+    this.editRmSearchTerm = '';
+    this.editPospSearchTerm = '';
     this.editNewPassword = '';
+    this.editConfirmPassword = '';
+    this.showEditPassword = false;
+    this.showEditConfirmPassword = false;
     this.editSaving = false;
+
+    if (cleanRole === 'RENEWER' && this.editAssignmentMode === 'customer') {
+      this.loadEditCustomersForBranch(true);
+    } else if (cleanRole === 'RM') {
+      this.loadEditRmNamesForBranch(true);
+    }
   }
 
   cancelEditUser() {
     this.editingUser = null;
+    this.editNewPassword = '';
+    this.editConfirmPassword = '';
+    this.showEditPassword = false;
+    this.showEditConfirmPassword = false;
   }
 
   saveEditUser() {
     if (!this.editingUser) return;
+    const trimmedEmail = (this.editEmail || '').trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      this.notificationService.showErrorModal('Please enter a valid email address.');
+      return;
+    }
+    const newPwd = (this.editNewPassword || '').trim();
+    const confirmPwd = (this.editConfirmPassword || '').trim();
+    if (newPwd || confirmPwd) {
+      if (newPwd !== confirmPwd) {
+        this.notificationService.showErrorModal('New Password and Confirm New Password do not match.');
+        return;
+      }
+      if (newPwd.length < 4) {
+        this.notificationService.showErrorModal('New Password must be at least 4 characters long.');
+        return;
+      }
+    }
     this.editSaving = true;
+    const cleanRole = this.getCleanRole(this.editingUser.role);
     const payload: any = {
-      assignedBranch: this.editAllBranchesSelected ? '' : this.editSelectedBranches.join(','),
-      assignedProductType: this.editAllProductTypesSelected ? '' : this.editSelectedProductTypes.join(',')
+      email: trimmedEmail
     };
-    if (this.editNewPassword && this.editNewPassword.trim().length >= 4) {
-      payload.password = this.editNewPassword.trim();
+    if (['RENEWER', 'SERVICING', 'MIS', 'RM', 'CLAIMS_MANAGER', 'UNDERWRITING_MANAGER'].includes(cleanRole)) {
+      payload.assignedBranch = this.editAllBranchesSelected ? '' : this.editSelectedBranches.join(',');
+    }
+    if (cleanRole === 'RENEWER') {
+      payload.assignedPremiumRange = (this.editAllPremiumRangesSelected || this.editSelectedPremiumRanges.length === 0)
+        ? ''
+        : this.editSelectedPremiumRanges.join(',');
+      if (this.editAssignmentMode === 'product') {
+        payload.assignedProductType = this.editAllProductTypesSelected ? '' : this.editSelectedProductTypes.join(',');
+        payload.assignedCustomers = '';
+      } else {
+        payload.assignedCustomers = this.editAllCustomersSelected ? '' : this.editSelectedCustomers.join(',');
+        payload.assignedProductType = '';
+      }
+    } else if (['CLAIMS_MANAGER', 'UNDERWRITING_MANAGER'].includes(cleanRole)) {
+      payload.assignedProductType = this.editAllProductTypesSelected ? '' : this.editSelectedProductTypes.join(',');
+    } else if (cleanRole === 'RM') {
+      payload.assignedRm = this.editAllRmsSelected ? '' : this.editSelectedRms.join(',');
+    } else if (cleanRole === 'POSP') {
+      payload.assignedPosp = this.editAllPospsSelected ? '' : this.editSelectedPosps.join(',');
+    }
+    if (newPwd.length >= 4) {
+      payload.password = newPwd;
     }
     this.authService.updateUser(this.editingUser.id, payload).subscribe({
       next: () => {
         this.notificationService.showSuccessToast('User updated successfully!');
         if (this.editingUser) {
-          this.editingUser.assignedBranch = payload.assignedBranch;
-          this.editingUser.assignedProductType = payload.assignedProductType;
+          this.editingUser.email = trimmedEmail || null;
+          if (payload.assignedBranch !== undefined) this.editingUser.assignedBranch = payload.assignedBranch;
+          if (payload.assignedProductType !== undefined) this.editingUser.assignedProductType = payload.assignedProductType;
+          if (payload.assignedCustomers !== undefined) this.editingUser.assignedCustomers = payload.assignedCustomers;
+          if (payload.assignedPremiumRange !== undefined) this.editingUser.assignedPremiumRange = payload.assignedPremiumRange;
+          if (payload.assignedRm !== undefined) this.editingUser.assignedRm = payload.assignedRm;
+          if (payload.assignedPosp !== undefined) this.editingUser.assignedPosp = payload.assignedPosp;
         }
         this.editingUser = null;
         this.editSaving = false;
@@ -1372,6 +2100,15 @@ export class UserManagementComponent implements OnInit {
       return;
     }
 
+    const trimmedEmail = (this.newUser.email || '').trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      this.message = 'Please enter a valid email address.';
+      this.success = false;
+      this.loading = false;
+      return;
+    }
+    this.newUser.email = trimmedEmail;
+
     this.newUser.assignedBranch = this.allBranchesSelected ? '' : this.selectedBranches.join(',');
 
     if (this.newUser.role === 'RENEWER') {
@@ -1411,7 +2148,7 @@ export class UserManagementComponent implements OnInit {
         this.message = 'User created successfully!';
         this.success = true;
         this.newUser = { 
-          username: '', password: '', role: 'RENEWER',
+          username: '', email: '', password: '', role: 'RENEWER',
           assignedBranch: '', assignedProductType: '', assignedPremiumRange: '', assignedCustomers: '', assignedRm: '', assignedPosp: ''
         };
         this.confirmPassword = '';

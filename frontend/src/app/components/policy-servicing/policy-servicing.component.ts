@@ -741,16 +741,75 @@ export class PolicyServicingComponent implements OnInit {
     this.activeTab = tab;
   }
 
-  getPoliciesForTab(tab: string) {
-    let filtered = this.pendingPolicies;
-    
-    if (tab === 'Commercial Insurance') {
-      // Catch all other types
-      const otherTypes = this.tabs.filter(t => t !== 'Commercial Insurance');
-      filtered = filtered.filter(p => !otherTypes.includes(p.type));
-    } else {
-      filtered = filtered.filter(p => p.type === tab);
+  getTabForPolicy(policy: any): string {
+    const type = (policy?.type || '').toLowerCase().trim();
+    const product = (policy?.productName || '').toLowerCase().trim();
+
+    const matchesToken = (text: string, regex: RegExp): boolean => !!text && regex.test(text);
+
+    // 1. GTL Insurance (check before Life so "Group Term Life" / "GTL" routes to GTL)
+    if (
+      matchesToken(type, /\bgtl\b/) ||
+      type.includes('group term life') ||
+      matchesToken(product, /\bgtl\b/) ||
+      product.includes('group term life')
+    ) {
+      return 'GTL Insurance';
     }
+
+    // 2. GMC Insurance (check before Health so "Group Medical" / "GMC" routes to GMC)
+    if (
+      matchesToken(type, /\bgmc\b/) ||
+      type.includes('group medical') ||
+      type.includes('group mediclaim') ||
+      matchesToken(product, /\bgmc\b/) ||
+      product.includes('group medical') ||
+      product.includes('group mediclaim')
+    ) {
+      return 'GMC Insurance';
+    }
+
+    // 3. GPA Insurance
+    if (
+      matchesToken(type, /\bgpa\b/) ||
+      type.includes('group personal accident') ||
+      matchesToken(product, /\bgpa\b/) ||
+      product.includes('group personal accident')
+    ) {
+      return 'GPA Insurance';
+    }
+
+    // 4. Marine Insurance
+    if (matchesToken(type, /\bmarine\b/) || matchesToken(product, /\bmarine\b/)) {
+      return 'Marine Insurance';
+    }
+
+    // 5. Motor Insurance
+    if (
+      type.includes('motor') ||
+      type.includes('vehicle') ||
+      type.includes('two wheeler') ||
+      matchesToken(type, /\bauto\b/)
+    ) {
+      return 'Motor Insurance';
+    }
+
+    // 6. Health Insurance
+    if (type.includes('health') || type.includes('mediclaim')) {
+      return 'Health Insurance';
+    }
+
+    // 7. Life Insurance
+    if (type.includes('life')) {
+      return 'Life Insurance';
+    }
+
+    // 8. Everything else goes to Commercial Insurance
+    return 'Commercial Insurance';
+  }
+
+  getPoliciesForTab(tab: string) {
+    let filtered = this.pendingPolicies.filter(p => this.getTabForPolicy(p) === tab);
 
     if (this.globalSearchQuery) {
       const query = this.globalSearchQuery.toLowerCase().trim();
