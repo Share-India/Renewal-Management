@@ -24,6 +24,9 @@ public class ExcelUploadService {
     @Autowired
     private PolicyRepository policyRepository;
 
+    @Autowired
+    private CustomerCodeService customerCodeService;
+
     @Transactional
     public void processAndAssignExcel(MultipartFile file, String renewerUsername, String branch) throws Exception {
         try (InputStream is = file.getInputStream(); Workbook workbook = WorkbookFactory.create(is)) {
@@ -64,8 +67,7 @@ public class ExcelUploadService {
             java.util.Map<String, Policy> policiesToSaveMap = new java.util.HashMap<>();
             java.util.List<Policy> policiesToSave = new java.util.ArrayList<>();
             java.util.Map<String, String> customerCodeCache = new java.util.HashMap<>();
-            Long initialMaxCode = customerRepository.findMaxCustomerCodeNumber();
-            long[] currentMaxCustomerCode = new long[] { (initialMaxCode != null) ? initialMaxCode : 0L };
+            long[] currentMaxCustomerCode = new long[] { customerCodeService.getMaxCustomerCodeNumber() };
             
             for (int i = headerRow.getRowNum() + 1; i <= sheet.getLastRowNum(); i++) {
                 Row row = sheet.getRow(i);
@@ -152,14 +154,28 @@ public class ExcelUploadService {
                 customer.setState(getCellValue(row, headerMap, "state"));
                 customer.setBillingFrequency(getCellValue(row, headerMap, "billing frequency"));
 
-                // Assign customer code if missing (reuse for same customer name or generate next sequence)
+                // Optional hidden Master Client column for policy-level customer_code grouping
+                String masterClient = getCellValue(row, headerMap, "master client");
+                if (masterClient == null) masterClient = getCellValue(row, headerMap, "master_client");
+                if (masterClient == null) masterClient = getCellValue(row, headerMap, "master client name");
+                if (masterClient != null) {
+                    masterClient = masterClient.trim();
+                    if (masterClient.isEmpty() || masterClient.equals("-") || masterClient.equalsIgnoreCase("n/a")) {
+                        masterClient = null;
+                    }
+                }
+                if (masterClient != null) {
+                    policy.setMasterClient(masterClient);
+                }
+
+                // Assign customer's own code by customer name (for policies without master_client)
                 String fullName = ((customer.getFirstName() != null ? customer.getFirstName() : "") + " " + (customer.getLastName() != null ? customer.getLastName() : "")).trim();
-                String normName = fullName.toLowerCase();
+                String normName = fullName.replaceAll("\\s+", " ").trim().toLowerCase();
 
                 if (customer.getCustomerCode() == null || customer.getCustomerCode().trim().isEmpty()) {
                     String existingCode = customerCodeCache.get(normName);
                     if (existingCode == null) {
-                        existingCode = customerRepository.findCustomerCodeByName(fullName);
+                        existingCode = customerCodeService.findExistingCodeForGroupName(fullName);
                     }
                     if (existingCode != null && !existingCode.trim().isEmpty()) {
                         customer.setCustomerCode(existingCode);
@@ -178,7 +194,24 @@ public class ExcelUploadService {
 
                 customer = customerRepository.save(customer);
                 policy.setCustomer(customer);
-                policy.setCustomerCode(customer.getCustomerCode());
+
+                // Resolve policy.customerCode: group by master_client if present, otherwise by customer name
+                String effectiveMasterClient = policy.getMasterClient();
+                if (effectiveMasterClient != null && !effectiveMasterClient.trim().isEmpty()) {
+                    String normMc = effectiveMasterClient.replaceAll("\\s+", " ").trim().toLowerCase();
+                    String mcCode = customerCodeCache.get(normMc);
+                    if (mcCode == null) {
+                        mcCode = customerCodeService.findExistingCodeForGroupName(effectiveMasterClient);
+                    }
+                    if (mcCode == null || mcCode.trim().isEmpty()) {
+                        currentMaxCustomerCode[0]++;
+                        mcCode = String.format("SIIBPL%05d", currentMaxCustomerCode[0]);
+                    }
+                    customerCodeCache.put(normMc, mcCode);
+                    policy.setCustomerCode(mcCode);
+                } else {
+                    policy.setCustomerCode(customer.getCustomerCode());
+                }
 
                 // Set policy fields
                 policy.setType(getCellValue(row, headerMap, "insurance type"));

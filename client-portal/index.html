@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Share India Insurance — Official Client Portal</title>
+  <link rel="icon" type="image/png" href="shareindia-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#00153d",
+            "on-primary": "#ffffff",
+            "primary-container": "#0f295c",
+            "on-primary-container": "#7c92cb",
+            "primary-fixed": "#dae2ff",
+            "primary-fixed-dim": "#b1c5ff",
+            "on-primary-fixed": "#001946",
+            "on-primary-fixed-variant": "#2f4579",
+            "secondary": "#0051d5",
+            "on-secondary": "#ffffff",
+            "secondary-container": "#316bf3",
+            "on-secondary-container": "#fefcff",
+            "secondary-fixed": "#dbe1ff",
+            "secondary-fixed-dim": "#b4c5ff",
+            "on-secondary-fixed": "#00174b",
+            "on-secondary-fixed-variant": "#003ea8",
+            "tertiary": "#0b005c",
+            "on-tertiary": "#ffffff",
+            "tertiary-container": "#1a0097",
+            "on-tertiary-container": "#8884ff",
+            "tertiary-fixed": "#e2dfff",
+            "tertiary-fixed-dim": "#c3c0ff",
+            "on-tertiary-fixed": "#0f0069",
+            "on-tertiary-fixed-variant": "#3323cc",
+            "error": "#ba1a1a",
+            "on-error": "#ffffff",
+            "error-container": "#ffdad6",
+            "on-error-container": "#93000a",
+            "background": "#f7f9fb",
+            "on-background": "#191c1e",
+            "surface": "#f7f9fb",
+            "surface-bright": "#f7f9fb",
+            "surface-dim": "#d8dadc",
+            "surface-variant": "#e0e3e5",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f2f4f6",
+            "surface-container": "#eceef0",
+            "surface-container-high": "#e6e8ea",
+            "surface-container-highest": "#e0e3e5",
+            "on-surface": "#191c1e",
+            "on-surface-variant": "#44464f",
+            "outline": "#757780",
+            "outline-variant": "#c5c6d1",
+            "inverse-surface": "#2d3133",
+            "inverse-on-surface": "#eff1f3",
+            "inverse-primary": "#b1c5ff",
+            "surface-tint": "#475d93"
+          },
+          borderRadius: {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          fontFamily: {
+            "display-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "display-lg-mobile": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-md": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-sm": ["Plus Jakarta Sans", "sans-serif"],
+            "title-lg": ["Inter", "sans-serif"],
+            "title-md": ["Inter", "sans-serif"],
+            "body-lg": ["Inter", "sans-serif"],
+            "body-md": ["Inter", "sans-serif"],
+            "body-sm": ["Inter", "sans-serif"],
+            "label-lg": ["Inter", "sans-serif"],
+            "label-md": ["Inter", "sans-serif"],
+            "label-sm": ["Inter", "sans-serif"]
+          },
+          fontSize: {
+            "display-lg": ["36px", { lineHeight: "44px", letterSpacing: "-0.02em", fontWeight: "700" }],
+            "display-lg-mobile": ["28px", { lineHeight: "36px", letterSpacing: "-0.02em", fontWeight: "700" }],
+            "headline-lg": ["24px", { lineHeight: "32px", letterSpacing: "-0.015em", fontWeight: "600" }],
+            "headline-md": ["20px", { lineHeight: "28px", letterSpacing: "-0.01em", fontWeight: "600" }],
+            "headline-sm": ["18px", { lineHeight: "26px", fontWeight: "600" }],
+            "title-lg": ["16px", { lineHeight: "24px", fontWeight: "600" }],
+            "title-md": ["14px", { lineHeight: "20px", fontWeight: "600" }],
+            "body-lg": ["16px", { lineHeight: "24px", fontWeight: "400" }],
+            "body-md": ["14px", { lineHeight: "20px", fontWeight: "400" }],
+            "body-sm": ["13px", { lineHeight: "18px", fontWeight: "400" }],
+            "label-lg": ["13px", { lineHeight: "18px", letterSpacing: "0.01em", fontWeight: "500" }],
+            "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.02em", fontWeight: "500" }],
+            "label-sm": ["11px", { lineHeight: "14px", letterSpacing: "0.04em", fontWeight: "600" }]
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md min-h-screen antialiased">
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Toast Notification -->
+  <div id="portal-toast" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 bg-primary text-on-primary px-4 py-3 rounded-xl shadow-lg font-label-md text-label-md">
+    <span id="portal-toast-icon" class="material-symbols-outlined text-[18px] text-secondary-fixed">check_circle</span>
+    <span id="portal-toast-text">Notification</span>
+  </div>
+
+  <!-- Change Password Modal -->
+  <div id="password-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-primary/40 backdrop-blur-[2px] p-4">
+    <div class="w-full max-w-md bg-surface-container-lowest border border-outline-variant rounded-full shadow-xl overflow-hidden" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/70">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-xl bg-secondary-fixed text-secondary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]">key</span>
+          </span>
+          <div>
+            <h3 class="font-headline-sm text-headline-sm text-primary">Change Password</h3>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">Update your Client Portal sign-in password</p>
+          </div>
+        </div>
+        <button type="button" id="close-pwd-modal" class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-primary transition-colors">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+      <form id="change-pwd-form" class="p-6 space-y-4">
+        <div>
+          <label class="block font-label-lg text-label-lg text-on-surface mb-1.5" for="cp-current">Current Password</label>
+          <input id="cp-current" type="password" required autocomplete="current-password"
+                 class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-3.5 py-2.5 font-body-md text-body-md text-on-surface focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                 placeholder="Enter current password" />
+        </div>
+        <div>
+          <label class="block font-label-lg text-label-lg text-on-surface mb-1.5" for="cp-new">New Password</label>
+          <input id="cp-new" type="password" required minlength="6" autocomplete="new-password"
+                 class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-3.5 py-2.5 font-body-md text-body-md text-on-surface focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                 placeholder="Minimum 6 characters" />
+        </div>
+        <div>
+          <label class="block font-label-lg text-label-lg text-on-surface mb-1.5" for="cp-confirm">Confirm New Password</label>
+          <input id="cp-confirm" type="password" required minlength="6" autocomplete="new-password"
+                 class="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-3.5 py-2.5 font-body-md text-body-md text-on-surface focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                 placeholder="Re-enter new password" />
+        </div>
+        <div id="cp-error" class="hidden rounded-xl bg-error-container text-on-error-container px-3.5 py-2.5 font-body-sm text-body-sm"></div>
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" id="cancel-pwd-modal" class="px-4 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface-variant font-label-lg text-label-lg hover:bg-surface-container-low transition-colors">
+            Cancel
+          </button>
+          <button type="submit" id="submit-pwd-btn" class="px-5 py-2 rounded-xl bg-secondary hover:bg-secondary-container text-on-secondary font-title-md text-title-md transition-colors">
+            Update Password
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

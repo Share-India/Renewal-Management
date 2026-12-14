@@ -14,7 +14,8 @@ import java.time.LocalDateTime;
     @Index(name = "idx_policy_status", columnList = "status"),
     @Index(name = "idx_policy_branch", columnList = "branch"),
     @Index(name = "idx_policy_routed_at", columnList = "routed_at"),
-    @Index(name = "idx_policy_customer_code", columnList = "customer_code")
+    @Index(name = "idx_policy_customer_code", columnList = "customer_code"),
+    @Index(name = "idx_policy_master_client", columnList = "master_client")
 })
 public class Policy {
     @Id
@@ -29,6 +30,14 @@ public class Policy {
 
     @Column(name = "customer_code")
     private String customerCode;
+
+    /**
+     * Hidden internal grouping key for customer_code generation (e.g. linking retail policies
+     * under a parent corporate client). Never serialized or displayed in UI responses.
+     */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @Column(name = "master_client", length = 255)
+    private String masterClient;
 
     @ManyToOne(fetch = FetchType.EAGER, cascade = { CascadeType.PERSIST, CascadeType.MERGE })
     @JoinColumn(name = "customer_id", nullable = false)
@@ -253,7 +262,10 @@ public class Policy {
     }
 
     private void syncCustomerCode() {
-        if (customer != null && customer.getCustomerCode() != null && !customer.getCustomerCode().trim().isEmpty()) {
+        // Only fall back to customer.customerCode when policy.customerCode is blank,
+        // so master_client-derived policy codes are never overwritten.
+        if ((this.customerCode == null || this.customerCode.trim().isEmpty())
+                && customer != null && customer.getCustomerCode() != null && !customer.getCustomerCode().trim().isEmpty()) {
             this.customerCode = customer.getCustomerCode();
         }
     }

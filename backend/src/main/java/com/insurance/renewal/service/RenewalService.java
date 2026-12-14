@@ -50,6 +50,9 @@ public class RenewalService {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private CustomerCodeService customerCodeService;
+
     private com.insurance.renewal.entity.User getEffectiveUser(com.insurance.renewal.entity.User user) {
         if (user == null || user.getRole() == null) return user;
         boolean isAdmin = user.getRole().contains("ADMIN");
@@ -1189,27 +1192,28 @@ public class RenewalService {
                 
                 // Ensure customer code exists
                 if (existingCustomer.getCustomerCode() == null || existingCustomer.getCustomerCode().trim().isEmpty() || !existingCustomer.getCustomerCode().startsWith("SIIBPL")) {
-                    Long maxCode = customerRepository.findMaxCustomerCodeNumber();
-                    long nextNum = (maxCode != null ? maxCode : 0L) + 1L;
-                    existingCustomer.setCustomerCode(String.format("SIIBPL%05d", nextNum));
+                    String fullName = ((existingCustomer.getFirstName() != null ? existingCustomer.getFirstName() : "") + " " + (existingCustomer.getLastName() != null ? existingCustomer.getLastName() : "")).trim();
+                    existingCustomer.setCustomerCode(customerCodeService.resolveOrGenerateCode(null, fullName));
                 }
                 customerRepository.save(existingCustomer);
                 policy.setCustomer(existingCustomer);
-                policy.setCustomerCode(existingCustomer.getCustomerCode());
+                if (policy.getMasterClient() != null && !policy.getMasterClient().trim().isEmpty()) {
+                    String fullName = ((existingCustomer.getFirstName() != null ? existingCustomer.getFirstName() : "") + " " + (existingCustomer.getLastName() != null ? existingCustomer.getLastName() : "")).trim();
+                    policy.setCustomerCode(customerCodeService.resolveOrGenerateCode(policy.getMasterClient(), fullName));
+                } else {
+                    policy.setCustomerCode(existingCustomer.getCustomerCode());
+                }
             } else {
                 // New Customer: assign customer code if not provided
+                String fullName = ((customer.getFirstName() != null ? customer.getFirstName() : "") + " " + (customer.getLastName() != null ? customer.getLastName() : "")).trim();
                 if (customer.getCustomerCode() == null || customer.getCustomerCode().trim().isEmpty() || !customer.getCustomerCode().startsWith("SIIBPL")) {
-                    String fullName = ((customer.getFirstName() != null ? customer.getFirstName() : "") + " " + (customer.getLastName() != null ? customer.getLastName() : "")).trim();
-                    String existingCodeByName = customerRepository.findCustomerCodeByName(fullName);
-                    if (existingCodeByName != null && !existingCodeByName.trim().isEmpty()) {
-                        customer.setCustomerCode(existingCodeByName);
-                    } else {
-                        Long maxCode = customerRepository.findMaxCustomerCodeNumber();
-                        long nextNum = (maxCode != null ? maxCode : 0L) + 1L;
-                        customer.setCustomerCode(String.format("SIIBPL%05d", nextNum));
-                    }
+                    customer.setCustomerCode(customerCodeService.resolveOrGenerateCode(null, fullName));
                 }
-                policy.setCustomerCode(customer.getCustomerCode());
+                if (policy.getMasterClient() != null && !policy.getMasterClient().trim().isEmpty()) {
+                    policy.setCustomerCode(customerCodeService.resolveOrGenerateCode(policy.getMasterClient(), fullName));
+                } else {
+                    policy.setCustomerCode(customer.getCustomerCode());
+                }
             }
         }
 
@@ -2312,7 +2316,9 @@ public class RenewalService {
             }
             if (uc.getCustomerCode() != null && !uc.getCustomerCode().equals(ec.getCustomerCode())) {
                 ec.setCustomerCode(uc.getCustomerCode());
-                existingPolicy.setCustomerCode(uc.getCustomerCode());
+                if (existingPolicy.getMasterClient() == null || existingPolicy.getMasterClient().trim().isEmpty()) {
+                    existingPolicy.setCustomerCode(uc.getCustomerCode());
+                }
             }
         }
 

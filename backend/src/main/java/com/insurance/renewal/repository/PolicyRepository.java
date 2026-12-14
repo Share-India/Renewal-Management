@@ -77,6 +77,17 @@ public interface PolicyRepository extends JpaRepository<Policy, Long> {
 
         List<Policy> findByCustomerCode(String customerCode);
 
+        @Query("SELECT DISTINCT p FROM Policy p LEFT JOIN FETCH p.reminder r LEFT JOIN FETCH p.customer c " +
+               "WHERE UPPER(TRIM(COALESCE(p.customerCode, ''))) = UPPER(TRIM(:customerCode)) " +
+               "OR ((p.customerCode IS NULL OR TRIM(p.customerCode) = '') AND UPPER(TRIM(COALESCE(c.customerCode, ''))) = UPPER(TRIM(:customerCode))) " +
+               "ORDER BY p.expiryDate ASC")
+        List<Policy> findPoliciesByCustomerCodeWithDetails(@Param("customerCode") String customerCode);
+
+        @Query("SELECT COUNT(DISTINCT p.id) FROM Policy p LEFT JOIN p.customer c " +
+               "WHERE UPPER(TRIM(COALESCE(p.customerCode, ''))) = UPPER(TRIM(:customerCode)) " +
+               "OR ((p.customerCode IS NULL OR TRIM(p.customerCode) = '') AND UPPER(TRIM(COALESCE(c.customerCode, ''))) = UPPER(TRIM(:customerCode)))")
+        long countPoliciesByCustomerCode(@Param("customerCode") String customerCode);
+
         @Query("SELECT p FROM Policy p LEFT JOIN FETCH p.reminder r JOIN FETCH p.customer c WHERE LOWER(p.associateName) = LOWER(:posp) AND (:branch IS NULL OR :branch = '' OR LOWER(p.branch) = LOWER(:branch)) ORDER BY p.expiryDate ASC")
         List<Policy> findByAssociateName(@Param("posp") String posp, @Param("branch") String branch);
 

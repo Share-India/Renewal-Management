@@ -50,6 +50,17 @@ services:
     depends_on:
       - backend
 
+  client-portal:
+    build:
+      context: ./client-portal
+      dockerfile: Dockerfile
+    container_name: insurance-client-portal
+    restart: always
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend
+
 volumes:
   mysql_data:
   uploads_data:

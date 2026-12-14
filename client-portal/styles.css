@@ -1,0 +1,58 @@
+/* Share India Insurance — Client Portal Styles (Stitch Design System Companion) */
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.circle-round {
+  border-radius: 9999px !important;
+}
+
+.pill-round {
+  border-radius: 9999px !important;
+}
+
+@keyframes portalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-in {
+  animation: portalFadeIn 0.22s ease-out;
+}
+
+@keyframes spinSlow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner-ring {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #dbe1ff;
+  border-top-color: #0051d5;
+  border-radius: 9999px;
+  animation: spinSlow 0.7s linear infinite;
+}
+
+.kpi-card-interactive {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.kpi-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 21, 61, 0.06);
+  border-color: #b4c5ff;
+}
+
+.kpi-card-active {
+  border-color: #0051d5 !important;
+  box-shadow: 0 0 0 2px rgba(0, 81, 213, 0.14);
+}

@@ -16,8 +16,8 @@ import { forkJoin, of, finalize } from 'rxjs';
   imports: [CommonModule, FormsModule, TimelineComponent, CustomerListComponent, WorkProgressComponent],
   template: `
     <div class="container-fluid px-3 px-xl-4 mt-3" style="max-width: 1440px;">
-      <!-- Top 10 High-Value Policies Popup (Floating FAB in bottom-right) -->
-      <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1055; margin-bottom: 16px; margin-right: 8px;" *ngIf="topHighValuePolicies.length > 0">
+      <!-- Top 10 High-Value Policies Popup (Top-right corner) -->
+      <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1055; margin-top: 60px;" *ngIf="topHighValuePolicies.length > 0">
         
         <!-- Reopen Button -->
         <div class="text-end" *ngIf="!showHighValuePopup" style="pointer-events: auto;">

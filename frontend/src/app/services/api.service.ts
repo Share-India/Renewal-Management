@@ -429,6 +429,38 @@ export class ApiService {
       })
     );
   }
+
+  // ---------- Client Portal Accounts Management (Admin Only) ----------
+  getClientAccounts(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/admin/client-accounts`, { headers: this.getHeaders() });
+  }
+
+  searchCustomersForClientPortal(query: string = ''): Observable<any[]> {
+    let params = new HttpParams();
+    if (query && query.trim()) {
+      params = params.set('query', query.trim());
+    }
+    return this.http.get<any[]>(`${this.baseUrl}/admin/client-accounts/search-customers`, {
+      headers: this.getHeaders(),
+      params
+    });
+  }
+
+  createClientAccount(payload: any): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/admin/client-accounts`, payload, { headers: this.getHeaders() });
+  }
+
+  updateClientAccount(id: number, payload: any): Observable<any> {
+    return this.http.put<any>(`${this.baseUrl}/admin/client-accounts/${id}`, payload, { headers: this.getHeaders() });
+  }
+
+  toggleClientAccount(id: number): Observable<any> {
+    return this.http.put<any>(`${this.baseUrl}/admin/client-accounts/${id}/toggle`, {}, { headers: this.getHeaders() });
+  }
+
+  deleteClientAccount(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/admin/client-accounts/${id}`, { headers: this.getHeaders() });
+  }
 }
 
 export interface Customer {

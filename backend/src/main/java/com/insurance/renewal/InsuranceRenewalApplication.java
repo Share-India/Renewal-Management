@@ -22,7 +22,10 @@ public class InsuranceRenewalApplication {
 	}
 
 	@Bean
-	public CommandLineRunner fixDatabaseSchema(JdbcTemplate jdbcTemplate) {
+	public CommandLineRunner fixDatabaseSchema(
+			JdbcTemplate jdbcTemplate,
+			javax.sql.DataSource dataSource,
+			com.insurance.renewal.service.CustomerCodeService customerCodeService) {
 		return args -> {
 			Logger logger = LoggerFactory.getLogger(InsuranceRenewalApplication.class);
 			try {
@@ -122,7 +125,7 @@ public class InsuranceRenewalApplication {
 					logger.info("Successfully assigned customer_code to all customers.");
 				}
 
-				// 4. Ensure policies have the matching customer_code from their customer
+				// 4. Ensure policies without a valid code (and without master_client) inherit their customer's customer_code
 				Integer unassignedPolicies = jdbcTemplate.queryForObject(
 					"SELECT COUNT(*) FROM policies WHERE customer_code IS NULL OR customer_code = '' OR customer_code NOT LIKE 'SIIBPL%'",
 					Integer.class
@@ -133,7 +136,7 @@ public class InsuranceRenewalApplication {
 						"UPDATE policies p " +
 						"JOIN customers c ON p.customer_id = c.id " +
 						"SET p.customer_code = c.customer_code " +
-						"WHERE p.customer_code IS NULL OR p.customer_code = '' OR p.customer_code != c.customer_code"
+						"WHERE p.customer_code IS NULL OR p.customer_code = '' OR p.customer_code NOT LIKE 'SIIBPL%'"
 					);
 					logger.info("Successfully synced customer_code to policies.");
 				}
@@ -323,6 +326,107 @@ public class InsuranceRenewalApplication {
 					logger.info("Successfully checked users.email, routing date columns, and automated_email_logs schema.");
 				} catch (Exception ex) {
 					logger.warn("Could not check/update automated email schema: {}", ex.getMessage());
+				}
+
+				// 10. Ensure client_accounts table exists for the external Client Portal (client.shareindiainsurance.com)
+				try {
+					logger.info("Checking database schema for client_accounts table...");
+					jdbcTemplate.execute(
+						"CREATE TABLE IF NOT EXISTS client_accounts (" +
+						"    id BIGINT AUTO_INCREMENT PRIMARY KEY," +
+						"    login_id VARCHAR(100) NOT NULL," +
+						"    password VARCHAR(255) NOT NULL," +
+						"    customer_code VARCHAR(50) NOT NULL," +
+						"    client_name VARCHAR(255) NOT NULL," +
+						"    email VARCHAR(255) NULL," +
+						"    phone VARCHAR(50) NULL," +
+						"    active TINYINT(1) NOT NULL DEFAULT 1," +
+						"    created_by VARCHAR(100) NULL," +
+						"    created_at DATETIME(6) NOT NULL," +
+						"    last_login_at DATETIME(6) NULL," +
+						"    UNIQUE KEY uq_client_login_id (login_id)," +
+						"    INDEX idx_client_customer_code (customer_code)" +
+						") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+					);
+					logger.info("Successfully checked client_accounts schema.");
+				} catch (Exception ex) {
+					logger.warn("Could not check/update client_accounts table: {}", ex.getMessage());
+				}
+
+				// 11. Ensure hidden master_client column & index exist on policies and sync master_client customer codes
+				try {
+					logger.info("Checking database schema for hidden master_client column on policies...");
+					try {
+						jdbcTemplate.execute("ALTER TABLE policies ADD COLUMN IF NOT EXISTS master_client VARCHAR(255) NULL");
+					} catch (Exception ex) {
+						try {
+							Integer count = jdbcTemplate.queryForObject(
+								"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'policies' AND COLUMN_NAME = 'master_client'",
+								Integer.class
+							);
+							if (count == null || count == 0) {
+								jdbcTemplate.execute("ALTER TABLE policies ADD COLUMN master_client VARCHAR(255) NULL");
+							}
+						} catch (Exception ignored) {}
+					}
+					try {
+						jdbcTemplate.execute("CREATE INDEX idx_policy_master_client ON policies(master_client)");
+					} catch (Exception ignored) {}
+
+					customerCodeService.syncMasterClientCustomerCodes();
+					logger.info("Successfully checked policies.master_client schema and master_client code grouping.");
+				} catch (Exception ex) {
+					logger.warn("Could not check/update master_client schema: {}", ex.getMessage());
+				}
+
+				// 12. Run one-time tracked SQL data migrations (works identically on local & AWS Docker despite spring.sql.init.mode=never)
+				try {
+					jdbcTemplate.execute(
+						"CREATE TABLE IF NOT EXISTS schema_migrations (" +
+						"    migration_key VARCHAR(120) NOT NULL PRIMARY KEY," +
+						"    applied_at DATETIME(6) NOT NULL" +
+						") ENGINE=InnoDB"
+					);
+
+					final String gmMigrationKey = "gold_medal_master_client_v1";
+					Integer alreadyApplied = jdbcTemplate.queryForObject(
+						"SELECT COUNT(*) FROM schema_migrations WHERE migration_key = ?",
+						Integer.class,
+						gmMigrationKey
+					);
+					if (alreadyApplied == null || alreadyApplied == 0) {
+						org.springframework.core.io.ClassPathResource sqlRes =
+							new org.springframework.core.io.ClassPathResource("gold_medal_master_client_migration.sql");
+						if (sqlRes.exists()) {
+							logger.info("Applying one-time SQL migration '{}' from gold_medal_master_client_migration.sql...", gmMigrationKey);
+							try (java.sql.Connection conn = dataSource.getConnection()) {
+								org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(
+									conn,
+									new org.springframework.core.io.support.EncodedResource(sqlRes, java.nio.charset.StandardCharsets.UTF_8)
+								);
+							}
+							jdbcTemplate.update(
+								"INSERT INTO schema_migrations (migration_key, applied_at) VALUES (?, NOW())",
+								gmMigrationKey
+							);
+							Integer gmCount = jdbcTemplate.queryForObject(
+								"SELECT COUNT(*) FROM policies WHERE master_client = 'Gold Medal'",
+								Integer.class
+							);
+							String gmCode = jdbcTemplate.queryForObject(
+								"SELECT MIN(customer_code) FROM policies WHERE master_client = 'Gold Medal'",
+								String.class
+							);
+							logger.info("Successfully applied migration '{}': {} Gold Medal policies unified under customer_code={}.",
+								gmMigrationKey, gmCount, gmCode);
+						} else {
+							logger.warn("Migration SQL file gold_medal_master_client_migration.sql not found on classpath.");
+						}
+					} else {
+						logger.info("SQL migration '{}' already applied; skipping.", gmMigrationKey);
+					}
+				} catch (Exception ex) {
+					logger.error("Error applying one-time Gold Medal SQL migration: {}", ex.getMessage(), ex);
 				}
 			} catch (Exception e) {
 				logger.error("Error during customer_code schema update/migration: {}", e.getMessage(), e);
