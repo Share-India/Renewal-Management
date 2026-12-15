@@ -164,13 +164,14 @@ public class ClientPortalController {
     private Map<String, Object> buildClientPortfolio(ClientAccount account) {
         String code = account.getCustomerCode() != null ? account.getCustomerCode().trim() : "";
         LocalDate today = LocalDate.now(IST_ZONE);
+        LocalDate premiumWindowStart = today.minusMonths(14);
 
         String sql =
             "SELECT p.id, p.policy_number, p.application_number, " +
             "       COALESCE(NULLIF(p.customer_code, ''), c.customer_code) AS customer_code, " +
             "       TRIM(CONCAT(COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, ''))) AS policy_holder_name, " +
             "       p.type, p.insurance_name, p.product_name, p.business_type, p.branch, " +
-            "       p.policy_start_date, p.policy_end_date, p.expiry_date, " +
+            "       p.policy_start_date, p.policy_end_date, p.expiry_date, p.policy_issue_date, " +
             "       p.due_premium, p.amount, p.net_premium, p.sum_insured, " +
             "       p.status, p.target_team, p.claims_routed_at, p.sales_routed_at, p.underwriting_routed_at, " +
             "       r.last_call_outcome, " +
@@ -197,6 +198,7 @@ public class ClientPortalController {
         long activePolicies = 0;
         long upcomingRenewals = 0;
         long expiredPolicies = 0;
+        long premiumPolicyCount = 0;
         BigDecimal totalAnnualPremium = BigDecimal.ZERO;
         BigDecimal totalSumInsured = BigDecimal.ZERO;
 
@@ -205,6 +207,7 @@ public class ClientPortalController {
             LocalDate startDate = toLocalDate(row.get("policy_start_date"));
             LocalDate endDate = toLocalDate(row.get("policy_end_date"));
             LocalDate expiryDate = toLocalDate(row.get("expiry_date"));
+            LocalDate issueDate = toLocalDate(row.get("policy_issue_date"));
             LocalDate effectiveEnd = endDate != null ? endDate : expiryDate;
             Long daysToExpiry = effectiveEnd != null ? ChronoUnit.DAYS.between(today, effectiveEnd) : null;
 
@@ -270,8 +273,18 @@ public class ClientPortalController {
                     upcomingRenewals++;
                 }
             }
-            if (effPremium != null) {
+            LocalDate premiumRefDate = startDate != null ? startDate
+                    : (issueDate != null ? issueDate
+                    : (effectiveEnd != null ? effectiveEnd.minusYears(1).plusDays(1) : null));
+            boolean inLast14Months = (premiumRefDate != null
+                    && !premiumRefDate.isBefore(premiumWindowStart)
+                    && !premiumRefDate.isAfter(today))
+                    || (startDate != null && startDate.isAfter(today)
+                    && issueDate != null && !issueDate.isBefore(premiumWindowStart) && !issueDate.isAfter(today));
+
+            if (inLast14Months && effPremium != null) {
                 totalAnnualPremium = totalAnnualPremium.add(effPremium);
+                premiumPolicyCount++;
             }
             if (sumInsured != null) {
                 totalSumInsured = totalSumInsured.add(sumInsured);
@@ -284,6 +297,10 @@ public class ClientPortalController {
         summary.put("upcomingRenewals60Days", upcomingRenewals);
         summary.put("expiredPolicies", expiredPolicies);
         summary.put("totalAnnualPremium", totalAnnualPremium);
+        summary.put("premiumPolicyCount", premiumPolicyCount);
+        summary.put("premiumWindowMonths", 14);
+        summary.put("premiumWindowStart", premiumWindowStart);
+        summary.put("premiumWindowEnd", today);
         summary.put("totalSumInsured", totalSumInsured);
 
         Map<String, Object> response = new LinkedHashMap<>();
