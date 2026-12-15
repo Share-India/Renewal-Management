@@ -283,14 +283,14 @@
         totalAnnualPremium: 0
       };
       state.policies = Array.isArray(data.policies) ? data.policies : [];
+      state.dashboardError = '';
       state.loading = false;
-      render();
     } catch (err) {
       if (err && err.message === 'Unauthorized') return;
       state.dashboardError = 'Unable to connect to the server. Please try again in a moment.';
       state.loading = false;
-      render();
     }
+    render();
   }
 
   async function openPolicyDetail(policyId, pushHistory = true) {
@@ -322,14 +322,14 @@
         return;
       }
       state.selectedPolicyDetail = data;
+      state.detailError = '';
       state.detailLoading = false;
-      render();
     } catch (err) {
       if (err && err.message === 'Unauthorized') return;
       state.detailError = 'Failed to fetch policy details. Please try again.';
       state.detailLoading = false;
-      render();
     }
+    render();
   }
 
   async function downloadDocument(policyId, docType, policyNumber) {
@@ -549,12 +549,6 @@
 
   function renderLoginView() {
     document.title = 'Client Sign In — Share India Insurance Brokers Pvt. Ltd.';
-    const premiumDisplay = state.loading ? '…' : formatINR(summary.totalAnnualPremium, 0);
-    const premiumCompact = state.loading ? '' : formatCompactINR(summary.totalAnnualPremium);
-    const premiumSizeCls = premiumDisplay.length >= 14
-      ? 'text-[19px] xl:text-[21px] leading-tight'
-      : (premiumDisplay.length >= 11 ? 'text-[22px] xl:text-[24px] leading-tight' : 'text-[26px] xl:text-[28px] leading-tight');
-
     appEl.innerHTML = `
       <div class="min-h-screen flex flex-col lg:flex-row w-full fade-in">
         <!-- Left Hero Panel -->
@@ -1043,7 +1037,7 @@
               ` : ''}
               <div class="flex items-center gap-1.5 text-label-md font-label-md text-on-surface-variant">
                 <span>Rows:</span>
-                <select id="page-size-select" class="px-2 py-1 rounded-lg border border-outline-variant bg-surface-container-lowest text-primary text-label-md font-label-md focus:border-secondary focus:outline-none">
+                <select id="page-size-select" class="pl-2.5 pr-7 py-1 rounded-lg border border-outline-variant bg-surface-container-lowest text-primary text-label-md font-label-md focus:border-secondary focus:outline-none">
                   <option value="25" ${state.pageSize === 25 ? 'selected' : ''}>25</option>
                   <option value="50" ${state.pageSize === 50 ? 'selected' : ''}>50</option>
                   <option value="100" ${state.pageSize === 100 ? 'selected' : ''}>100</option>
@@ -1577,12 +1571,6 @@
         </section>
       `;
     }
-
-    const premiumDisplay = state.loading ? '…' : formatINR(summary.totalAnnualPremium, 0);
-    const premiumCompact = state.loading ? '' : formatCompactINR(summary.totalAnnualPremium);
-    const premiumSizeCls = premiumDisplay.length >= 14
-      ? 'text-[19px] xl:text-[21px] leading-tight'
-      : (premiumDisplay.length >= 11 ? 'text-[22px] xl:text-[24px] leading-tight' : 'text-[26px] xl:text-[28px] leading-tight');
 
     appEl.innerHTML = `
       ${renderTopNavbar()}
