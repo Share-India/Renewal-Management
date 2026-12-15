@@ -90,6 +90,18 @@
     });
   }
 
+  function formatCompactINR(val) {
+    if (val === null || val === undefined || val === '' || isNaN(Number(val))) return '';
+    const num = Math.abs(Number(val));
+    if (num >= 10000000) {
+      return `₹${(Number(val) / 10000000).toFixed(2)} Cr`;
+    }
+    if (num >= 100000) {
+      return `₹${(Number(val) / 100000).toFixed(2)} Lakh`;
+    }
+    return '';
+  }
+
   function formatDate(dateStr) {
     if (!dateStr) return '—';
     try {
@@ -537,6 +549,12 @@
 
   function renderLoginView() {
     document.title = 'Client Sign In — Share India Insurance Brokers Pvt. Ltd.';
+    const premiumDisplay = state.loading ? '…' : formatINR(summary.totalAnnualPremium, 0);
+    const premiumCompact = state.loading ? '' : formatCompactINR(summary.totalAnnualPremium);
+    const premiumSizeCls = premiumDisplay.length >= 14
+      ? 'text-[19px] xl:text-[21px] leading-tight'
+      : (premiumDisplay.length >= 11 ? 'text-[22px] xl:text-[24px] leading-tight' : 'text-[26px] xl:text-[28px] leading-tight');
+
     appEl.innerHTML = `
       <div class="min-h-screen flex flex-col lg:flex-row w-full fade-in">
         <!-- Left Hero Panel -->
@@ -889,6 +907,12 @@
       }).join('');
     }
 
+    const premiumDisplay = state.loading ? '…' : formatINR(summary.totalAnnualPremium, 0);
+    const premiumCompact = state.loading ? '' : formatCompactINR(summary.totalAnnualPremium);
+    const premiumSizeCls = premiumDisplay.length >= 14
+      ? 'text-[19px] xl:text-[21px] leading-tight'
+      : (premiumDisplay.length >= 11 ? 'text-[22px] xl:text-[24px] leading-tight' : 'text-[26px] xl:text-[28px] leading-tight');
+
     appEl.innerHTML = `
       ${renderTopNavbar()}
       <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-6 fade-in">
@@ -919,7 +943,7 @@
         </section>
 
         <!-- Five KPI Summary Cards -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_1.45fr] gap-4">
           <button type="button" data-kpi="ALL"
                   class="kpi-card-interactive text-left bg-surface-container-lowest border border-outline-variant/60 rounded-full p-5 shadow-sm flex flex-col justify-between gap-3 ${state.kpiQuickFilter === 'ALL' ? 'kpi-card-active' : ''}">
             <div class="flex items-center justify-between w-full">
@@ -964,14 +988,17 @@
             <div class="text-display-lg font-display-lg text-error tabular-nums">${state.loading ? '…' : summary.expiredPolicies}</div>
           </button>
 
-          <div class="bg-surface-container-lowest border border-outline-variant/60 rounded-full p-5 shadow-sm flex flex-col justify-between gap-3">
-            <div class="flex items-center justify-between">
+          <div class="bg-surface-container-lowest border border-outline-variant/60 rounded-full p-5 shadow-sm flex flex-col justify-between gap-2.5 sm:col-span-2 lg:col-span-1">
+            <div class="flex items-center justify-between gap-2">
               <span class="text-label-sm font-label-sm text-on-surface-variant uppercase">Total Annual Premium</span>
-              <span class="w-8 h-8 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center">
+              <span class="w-8 h-8 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0">
                 <span class="material-symbols-outlined text-[18px]">account_balance_wallet</span>
               </span>
             </div>
-            <div class="text-display-lg-mobile font-display-lg-mobile text-on-tertiary-fixed-variant tabular-nums truncate" title="${formatINR(summary.totalAnnualPremium, 2)}">${state.loading ? '…' : formatINR(summary.totalAnnualPremium, 0)}</div>
+            <div>
+              <div class="${premiumSizeCls} font-display-lg font-bold tracking-tight text-on-tertiary-fixed-variant tabular-nums whitespace-nowrap" title="${formatINR(summary.totalAnnualPremium, 2)}">${premiumDisplay}</div>
+              ${premiumCompact ? `<div class="text-label-md font-label-md text-on-surface-variant mt-0.5 tabular-nums">${premiumCompact}</div>` : ''}
+            </div>
           </div>
         </section>
 
@@ -1550,6 +1577,12 @@
         </section>
       `;
     }
+
+    const premiumDisplay = state.loading ? '…' : formatINR(summary.totalAnnualPremium, 0);
+    const premiumCompact = state.loading ? '' : formatCompactINR(summary.totalAnnualPremium);
+    const premiumSizeCls = premiumDisplay.length >= 14
+      ? 'text-[19px] xl:text-[21px] leading-tight'
+      : (premiumDisplay.length >= 11 ? 'text-[22px] xl:text-[24px] leading-tight' : 'text-[26px] xl:text-[28px] leading-tight');
 
     appEl.innerHTML = `
       ${renderTopNavbar()}
